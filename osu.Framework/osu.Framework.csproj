@@ -37,7 +37,7 @@ Full licence text: see LICENCE and LICENCE-OSU.</PackageReleaseNotes>
     <PackageReference Include="FreeTypeSharp" Version="3.1.0" />
     <PackageReference Include="NUnit" Version="4.6.1" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="OpenTabletDriver" Version="0.6.7" />
+    <PackageReference Include="OpenTabletDriver" Version="0.6.8.1" />
     <PackageReference Include="JetBrains.Annotations" Version="2026.2.0" />
     <PackageReference Include="ppy.osuTK.NS20" Version="1.0.211" />
     <PackageReference Include="ppy.SDL2-CS" Version="1.0.741-alpha" />
@@ -46,7 +46,7 @@ Full licence text: see LICENCE and LICENCE-OSU.</PackageReleaseNotes>
 
     <!-- DO NOT use ProjectReference for native packaging project.
          See https://github.com/NuGet/Home/issues/4514 and https://github.com/dotnet/sdk/issues/765 . -->
-    <PackageReference Include="ppy.osu.Framework.NativeLibs" Version="2026.1029.0" />
+    <PackageReference Include="ppy.osu.Framework.NativeLibs" Version="2026.1113.0-nativelibs" />
 
     <!-- Any version ahead of this will cause AOT issues with iOS
          See https://github.com/mono/mono/issues/21188 -->
