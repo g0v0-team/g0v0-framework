@@ -201,6 +201,64 @@ namespace osu.Framework.Tests.Visual.Drawables
         }
 
         [Test]
+        public void TestPlaceholderWhoseContentFailsToLoadIsNotReplacedAgain()
+        {
+            IsolationRow row = null;
+            int placeholdersCreated = 0;
+
+            // a placeholder is built from the same basic components as everything else, which may be exactly what is failing to load.
+            AddStep("register placeholder with failing content", () => LoadErrorHandling.PlaceholderFactory = (_, _) =>
+            {
+                placeholdersCreated++;
+
+                return new Container
+                {
+                    Children = new Drawable[]
+                    {
+                        new FailingBox(),
+                        new Container { Child = new FailingBox() },
+                        new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.Yellow },
+                    },
+                };
+            });
+
+            AddStep("create row", () => Child = row = new IsolationRow(failed_size));
+
+            AddAssert("only one placeholder created", () => placeholdersCreated == 1);
+            AddAssert("failed content removed from placeholder", () => !row.ChildrenOfType<FailingBox>().Any());
+            AddAssert("healthy siblings kept", () => row.HealthyBefore.IsLoaded && row.HealthyAfter.IsLoaded);
+            AddAssert("placeholder occupies the failed component's slot", () => row.Children.Count == 3 && row.Children[1] is Container);
+        }
+
+        [Test]
+        public void TestPlaceholderWhoseContentFailsToCompleteLoadIsNotReplacedAgain()
+        {
+            IsolationRow row = null;
+            int placeholdersCreated = 0;
+
+            AddStep("register placeholder with content failing to complete its load", () => LoadErrorHandling.PlaceholderFactory = (_, _) =>
+            {
+                placeholdersCreated++;
+
+                return new Container
+                {
+                    Child = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Child = new LoadCompleteFailingBox { RelativeSizeAxes = Axes.Both },
+                    },
+                };
+            });
+
+            AddStep("create row", () => Child = row = new IsolationRow(failed_size));
+
+            AddUntilStep("failed content removed from placeholder", () => row.IsLoaded && !row.ChildrenOfType<LoadCompleteFailingBox>().Any());
+            AddWaitStep("wait for more updates", 5);
+            AddAssert("only one placeholder created", () => placeholdersCreated == 1);
+            AddAssert("healthy siblings kept", () => row.HealthyBefore.IsLoaded && row.HealthyAfter.IsLoaded);
+        }
+
+        [Test]
         public void TestPlaceholderAnchorCannotBreakFlowingParent()
         {
             IsolationRow row = null;
@@ -279,6 +337,14 @@ namespace osu.Framework.Tests.Visual.Drawables
         {
             [BackgroundDependencyLoader]
             private void load() => throw new IntentionalLoadException();
+        }
+
+        /// <summary>
+        /// A component which always throws while completing its load.
+        /// </summary>
+        public partial class LoadCompleteFailingBox : Box
+        {
+            protected override void LoadComplete() => throw new IntentionalLoadException();
         }
 
         /// <summary>

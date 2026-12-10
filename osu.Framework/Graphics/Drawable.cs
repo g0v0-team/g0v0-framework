@@ -221,6 +221,16 @@ namespace osu.Framework.Graphics
         internal bool IsLoadErrorPlaceholder { get; set; }
 
         /// <summary>
+        /// Whether this <see cref="Drawable"/> was loaded as part of a load error placeholder (see <see cref="IsLoadErrorPlaceholder"/>),
+        /// at any depth below it.
+        /// </summary>
+        /// <remarks>
+        /// A placeholder is built from the same basic components as everything else, which may be exactly what failed to load. A failure in
+        /// its content is therefore not answered with another placeholder, which would contain the same failing content, indefinitely.
+        /// </remarks>
+        internal bool IsWithinLoadErrorPlaceholder { get; set; }
+
+        /// <summary>
         /// The thread on which the <see cref="Load"/> operation started, or null if <see cref="Drawable"/> has not started loading.
         /// </summary>
         internal Thread LoadThread { get; private set; }

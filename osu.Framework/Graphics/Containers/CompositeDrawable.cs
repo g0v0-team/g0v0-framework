@@ -322,6 +322,10 @@ namespace osu.Framework.Graphics.Containers
                 if (IsDisposed)
                     return true;
 
+                // marked before loading, as the content of a placeholder is loaded (and may fail) before it has a parent to look up.
+                if (IsLoadErrorPlaceholder || IsWithinLoadErrorPlaceholder)
+                    child.IsWithinLoadErrorPlaceholder = true;
+
                 child.Load(Clock, Dependencies, false);
 
                 child.Parent = this;
@@ -356,6 +360,17 @@ namespace osu.Framework.Graphics.Containers
                 // the placeholder created for a previous failure has itself failed to load. rather than recursing, give up on this slot.
                 Logger.Error(exception, $"A load error placeholder in {GetType().ReadableName()} failed to load."
                                         + " No further replacement will be attempted for this child.", recursive: true);
+
+                discardFailedComponent(child);
+                return;
+            }
+
+            if (child.IsWithinLoadErrorPlaceholder || isLoadErrorPlaceholderContent())
+            {
+                // part of a placeholder failed to load. a replacement would be built from the same (failing) components, so the placeholder is
+                // left to show whatever else it could load rather than recursing.
+                Logger.Error(exception, $"Failed to load {child.GetType().ReadableName()} within a load error placeholder."
+                                        + " No replacement will be attempted for this child.", recursive: true);
 
                 discardFailedComponent(child);
                 return;
@@ -421,6 +436,23 @@ namespace osu.Framework.Graphics.Containers
         }
 
         private int loadErrorHandlingDepth;
+
+        /// <summary>
+        /// Whether this <see cref="CompositeDrawable"/> is a load error placeholder, or part of one.
+        /// </summary>
+        /// <remarks>
+        /// The parent chain also covers content which finished loading before it was added to a placeholder, and so was never marked.
+        /// </remarks>
+        private bool isLoadErrorPlaceholderContent()
+        {
+            for (Drawable d = this; d != null; d = d.Parent)
+            {
+                if (d.IsLoadErrorPlaceholder || d.IsWithinLoadErrorPlaceholder)
+                    return true;
+            }
+
+            return false;
+        }
 
         /// <summary>
         /// Removes a component which failed to load from this <see cref="CompositeDrawable"/>, and schedules it for disposal.
