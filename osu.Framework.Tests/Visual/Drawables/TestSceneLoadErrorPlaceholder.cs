@@ -43,6 +43,9 @@ namespace osu.Framework.Tests.Visual.Drawables
         [TearDownSteps]
         public void TearDownSteps()
         {
+            // failing components left in the scene may load again once load error handling is disabled, and would then take the test host down
+            // (e.g. a DelayedLoadUnloadWrapper unloads while the scene is out of the hierarchy between tests, and reloads once it is added back).
+            AddStep("clear scene", () => Clear());
             AddStep("disable load error handling", () => LoadErrorHandling.Enabled = false);
             AddStep("reset placeholder factory", () => LoadErrorHandling.PlaceholderFactory = null);
         }
