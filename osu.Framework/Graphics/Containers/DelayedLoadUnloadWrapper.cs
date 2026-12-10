@@ -1,5 +1,5 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 #nullable disable
 
@@ -48,9 +48,9 @@ namespace osu.Framework.Graphics.Containers
                     if (isDisposed)
                         return;
 
-                    // Content must have finished loading, but not necessarily added to the hierarchy.
+                    // Content must have finished loading (or failed to, and been replaced by a placeholder), but not necessarily added to the hierarchy.
                     Debug.Assert(DelayedLoadTriggered);
-                    Debug.Assert(Content.LoadState >= LoadState.Ready);
+                    Debug.Assert(ContentLoadFailed || Content.LoadState >= LoadState.Ready);
 
                     Debug.Assert(unloadSchedule == null);
                     unloadSchedule = Game.Scheduler.AddDelayed(checkForUnload, 0, true);
@@ -102,7 +102,7 @@ namespace osu.Framework.Graphics.Containers
 
                 // Guard against multiple executions of checkForUnload() without an intermediate load having started.
                 Debug.Assert(DelayedLoadTriggered);
-                Debug.Assert(Content.LoadState >= LoadState.Ready);
+                Debug.Assert(ContentLoadFailed || Content.LoadState >= LoadState.Ready);
 
                 // This code can be expensive, so only run if we haven't yet loaded.
                 if (IsIntersecting)
@@ -120,10 +120,10 @@ namespace osu.Framework.Graphics.Containers
                 // 3: The content may not have been added to the hierarchy (e.g. if this wrapper is hidden). This is dependent upon the value of DelayedLoadCompleted.
                 if (DelayedLoadCompleted)
                 {
-                    Debug.Assert(Content.LoadState >= LoadState.Ready);
-                    ClearInternal(); // Content added, remove AND dispose.
+                    Debug.Assert(ContentLoadFailed || Content.LoadState >= LoadState.Ready);
+                    ClearInternal(); // Content (or the placeholder for it) added, remove AND dispose.
                 }
-                else
+                else if (!ContentLoadFailed) // Failed content has already been disposed, and its placeholder was never added or loaded.
                 {
                     Debug.Assert(Content.LoadState == LoadState.Ready);
                     DisposeChildAsync(Content); // Content not added, only need to dispose.

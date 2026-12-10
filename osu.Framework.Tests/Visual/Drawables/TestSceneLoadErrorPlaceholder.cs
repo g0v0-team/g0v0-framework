@@ -174,6 +174,44 @@ namespace osu.Framework.Tests.Visual.Drawables
         }
 
         [Test]
+        public void TestAsyncFailureInUnloadWrapperIsReplacedAndUnloaded()
+        {
+            Container parent = null;
+            DelayedLoadUnloadWrapper wrapper = null;
+            int contentCreated = 0;
+
+            AddStep("create delayed load unload wrapper", () => Child = parent = new Container
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                Size = failed_size,
+                Masking = true,
+                Child = wrapper = new DelayedLoadUnloadWrapper(() =>
+                {
+                    contentCreated++;
+                    return new FailingBox { RelativeSizeAxes = Axes.Both };
+                }, 0, 100)
+                {
+                    RelativeSizeAxes = Axes.Both,
+                },
+            });
+
+            AddUntilStep("placeholder shown", () => wrapper.ChildrenOfType<LoadErrorPlaceholder>().Any());
+
+            // the wrapper registers for unloading on the game's scheduler a frame after the load ends, and checks for unloading every frame after.
+            AddWaitStep("wait for unload checks", 5);
+            AddAssert("placeholder still shown", () => wrapper.ChildrenOfType<LoadErrorPlaceholder>().Count() == 1);
+
+            AddStep("move wrapper outside", () => wrapper.X = failed_size.X + 1);
+            AddUntilStep("placeholder unloaded", () => !wrapper.ChildrenOfType<LoadErrorPlaceholder>().Any());
+
+            AddStep("move wrapper back", () => wrapper.X = 0);
+            AddUntilStep("content reloaded", () => contentCreated == 2);
+            AddUntilStep("placeholder shown again", () => wrapper.ChildrenOfType<LoadErrorPlaceholder>().Count() == 1);
+            AddAssert("parent unaffected", () => parent.Children.Single() == wrapper);
+        }
+
+        [Test]
         public void TestCustomPlaceholderFactoryIsUsed()
         {
             AddStep("register custom placeholder", () => LoadErrorHandling.PlaceholderFactory = (_, _) => new CustomPlaceholder());

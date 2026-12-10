@@ -117,6 +117,7 @@ namespace osu.Framework.Graphics.Containers
             Content ??= createFunc();
 
             DelayedLoadTriggered = true;
+            ContentLoadFailed = false;
             DelayedLoadStarted?.Invoke(Content);
 
             cancellationTokenSource = new CancellationTokenSource();
@@ -136,7 +137,24 @@ namespace osu.Framework.Graphics.Containers
         /// same <see cref="CompositeDrawable.CreateLoadErrorPlaceholder"/> hook as a synchronous failure, so a customised placeholder is
         /// presented here too.
         /// </remarks>
-        private void onChildLoadFailed(Drawable failed, Exception exception) => EndDelayedLoad(CreateMarkedLoadErrorPlaceholder(failed, exception));
+        private void onChildLoadFailed(Drawable failed, Exception exception)
+        {
+            // only the content's own load ends the delayed load.
+            if (failed != Content)
+                return;
+
+            // the failed content has already been disposed, and is shown as a placeholder instead.
+            ContentLoadFailed = true;
+            EndDelayedLoad(CreateMarkedLoadErrorPlaceholder(failed, exception));
+        }
+
+        /// <summary>
+        /// Whether the most recent load of <see cref="Content"/> failed, and a placeholder was presented in its place (see <see cref="Development.LoadErrorHandling"/>).
+        /// </summary>
+        /// <remarks>
+        /// <see cref="Content"/> is never loaded in this case, and has already been disposed.
+        /// </remarks>
+        internal bool ContentLoadFailed { get; private set; }
 
         protected virtual void EndDelayedLoad(Drawable content)
         {
@@ -169,6 +187,9 @@ namespace osu.Framework.Graphics.Containers
         protected virtual void CancelTasks()
         {
             isIntersectingCache.Invalidate();
+
+            // a cancelled load must not present a placeholder if its failure is reported afterwards.
+            ChildLoadFailed -= onChildLoadFailed;
 
             cancellationTokenSource?.Cancel();
             cancellationTokenSource = null;
