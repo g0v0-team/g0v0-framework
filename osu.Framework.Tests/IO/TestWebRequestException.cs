@@ -1,9 +1,12 @@
 // Copyright (c) GooGuTeam. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Net;
+using System.Net.Http;
 using NUnit.Framework;
 using osu.Framework.IO.Network;
+using WebRequest = osu.Framework.IO.Network.WebRequest;
 
 namespace osu.Framework.Tests.IO
 {
@@ -70,6 +73,49 @@ namespace osu.Framework.Tests.IO
         }
 
         /// <summary>
+        /// A proxy which refuses to tunnel a request answers with its own status code, but the server itself was never reached.
+        /// </summary>
+        [Test]
+        public void TestProxyTunnelFailureIsConnectivityFailure([Values(403, 407, 502)] int proxyStatusCode)
+        {
+            var exception = classify(new HttpRequestException(HttpRequestError.ProxyTunnelError, "The proxy tunnel request failed.", statusCode: (HttpStatusCode)proxyStatusCode));
+
+            Assert.Multiple(() =>
+            {
+                Assert.IsNull(exception.StatusCode, "the proxy's status code is not the server's");
+                Assert.IsTrue(exception.IsConnectivityFailure);
+                Assert.IsFalse(exception.IsServerError);
+                Assert.AreEqual(WebExceptionStatus.RequestProhibitedByProxy, exception.Status);
+            });
+        }
+
+        [Test]
+        public void TestStatusCodeFromHttpStackIsKept()
+        {
+            var exception = classify(new HttpRequestException("Response status code does not indicate success.", null, HttpStatusCode.ServiceUnavailable));
+
+            Assert.Multiple(() =>
+            {
+                Assert.AreEqual(HttpStatusCode.ServiceUnavailable, exception.StatusCode);
+                Assert.IsTrue(exception.IsServerError);
+                Assert.IsFalse(exception.IsConnectivityFailure);
+            });
+        }
+
+        [Test]
+        public void TestNameResolutionFailureFromHttpStack()
+        {
+            var exception = classify(new HttpRequestException(HttpRequestError.NameResolutionError, "No such host is known."));
+
+            Assert.Multiple(() =>
+            {
+                Assert.IsNull(exception.StatusCode);
+                Assert.IsTrue(exception.IsConnectivityFailure);
+                Assert.AreEqual(WebExceptionStatus.NameResolutionFailure, exception.Status);
+            });
+        }
+
+        /// <summary>
         /// A request abandoned by its consumer is not a failure of the network, so it must not be treated as one.
         /// </summary>
         [Test]
@@ -82,6 +128,36 @@ namespace osu.Framework.Tests.IO
                 Assert.IsFalse(exception.IsConnectivityFailure);
                 Assert.IsFalse(exception.IsServerError);
             });
+        }
+
+        /// <summary>
+        /// Fails a request with <paramref name="failure"/> as raised by the HTTP stack, and returns what the request surfaced.
+        /// </summary>
+        private static WebRequestException classify(Exception failure)
+        {
+            using var request = new FailingWebRequest();
+
+            Exception? reported = null;
+            request.Failed += e => reported = e;
+
+            // ReSharper disable once AccessToDisposedClosure
+            var thrown = Assert.Throws<WebRequestException>(() => request.Fail(failure))!;
+
+            Assert.AreSame(thrown, reported);
+            Assert.AreSame(failure, thrown.InnerException);
+            Assert.AreEqual(request.Url, thrown.Url);
+
+            return thrown;
+        }
+
+        private class FailingWebRequest : WebRequest
+        {
+            public FailingWebRequest()
+                : base("https://example.com/api")
+            {
+            }
+
+            public void Fail(Exception failure) => _ = Complete(failure);
         }
     }
 }

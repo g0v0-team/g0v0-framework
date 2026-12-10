@@ -650,7 +650,8 @@ namespace osu.Framework.IO.Network
         /// </summary>
         private WebRequestException createTransportFailure(Exception exception)
         {
-            if (exception is HttpRequestException { StatusCode: { } statusCode })
+            // a proxy which refuses to tunnel the request reports its own status code, but the server itself was never reached.
+            if (exception is HttpRequestException { StatusCode: { } statusCode, HttpRequestError: not HttpRequestError.ProxyTunnelError })
                 return new WebRequestException(Url, statusCode, $"Request failed with status code {(int)statusCode} ({statusCode}).", exception);
 
             WebExceptionStatus status = exception switch
@@ -659,6 +660,7 @@ namespace osu.Framework.IO.Network
                 {
                     HttpRequestError.NameResolutionError => WebExceptionStatus.NameResolutionFailure,
                     HttpRequestError.ConnectionError => WebExceptionStatus.ConnectFailure,
+                    HttpRequestError.ProxyTunnelError => WebExceptionStatus.RequestProhibitedByProxy,
                     HttpRequestError.SecureConnectionError => WebExceptionStatus.SecureChannelFailure,
                     HttpRequestError.ResponseEnded => WebExceptionStatus.ConnectionClosed,
                     HttpRequestError.HttpProtocolError => WebExceptionStatus.ProtocolError,
