@@ -1,5 +1,5 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 using System.Collections.Generic;
 using osu.Framework.Graphics;
@@ -106,7 +106,10 @@ namespace osu.Framework.Tests.Visual.Containers
             protected override void LoadComplete()
             {
                 base.LoadComplete();
-                if (scaling) this.ScaleTo(1.2f, 1000).Then().ScaleTo(1, 1000).Loop();
+                // the scale only ever grows within a loop (and then resets), as cached boxes are compared against uncached boxes which redraw
+                // every frame. scaling back down instead would let two frames on either side of the turnaround (e.g. as the clock falls back
+                // to real time in multi-threaded test runs) land on the same scale, and the cached box would rightly skip a redraw.
+                if (scaling) this.ScaleTo(1).ScaleTo(1.2f, 1000).Loop();
                 if (fading) this.FadeTo(0.5f, 1000).Then().FadeTo(1, 1000).Loop();
             }
         }
