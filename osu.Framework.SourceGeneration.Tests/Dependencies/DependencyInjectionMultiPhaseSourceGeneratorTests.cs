@@ -1,5 +1,5 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 using Xunit;
 using VerifyIncremental = osu.Framework.SourceGeneration.Tests.Verifiers.CSharpMultiPhaseSourceGeneratorVerifier<osu.Framework.SourceGeneration.Generators.Dependencies.DependencyInjectionSourceGenerator>;
@@ -38,11 +38,14 @@ namespace osu.Framework.SourceGeneration.Tests.Dependencies
                         (0, 0, 0),
                     }
                 },
-                // TODO: fix this failing case
-                // { "MultiPhasePartialCachedInterface", new[] {
-                //     (3, 3, 3),
-                //     (3, 2, 2), // should be (3, 2, 2) but current implementation returns (3, 1, 1), and generates invalid code due to a caching issue with single partials
-                // } },
+                { "MultiPhasePartialCachedInterface", new[] {
+                    (3, 3, 3),
+                    // Semantic targets are recreated for all selected targets whenever the compilation changes:
+                    // a single-partial class whose own syntax is unchanged can still depend on a declaration in a
+                    // changed file (here, an interface gaining [Cached]), so caching its old semantic target would
+                    // generate stale code. When the compilation is unchanged, nothing is recreated (see GeneratorCached).
+                    (3, 3, 3),
+                } },
             };
 
         [Theory]

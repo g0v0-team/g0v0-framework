@@ -1,5 +1,5 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 using System;
 using System.Collections.Generic;
@@ -25,11 +25,10 @@ namespace osu.Framework.SourceGeneration.Generators
                                if (ctx.SemanticModel.Compilation.Options.OptimizationLevel == OptimizationLevel.Debug)
                                    return null;
 
-                               return returnWithEvent(new IncrementalSyntaxTarget((ClassDeclarationSyntax)ctx.Node, ctx.SemanticModel), EventDriver.OnSyntaxTargetCreated);
+                               return returnWithEvent(new IncrementalSyntaxTarget((ClassDeclarationSyntax)ctx.Node), EventDriver.OnSyntaxTargetCreated);
                            })
                        .Where(t => t != null)
-                       .Select((t, _) => t!.WithName())
-                       .Select((t, _) => returnWithEvent(t.WithSemanticTarget(CreateSemanticTarget), EventDriver.OnSemanticTargetCreated));
+                       .Select((t, _) => t!.WithName());
 
             // Stage 2: Separate out the old and new syntax targets for the same class object.
             // At this point, there are a bunch of old and new syntax targets that may refer to the same class object.
@@ -70,7 +69,22 @@ namespace osu.Framework.SourceGeneration.Generators
                         return result;
                     });
 
-            context.RegisterImplementationSourceOutput(distinctSyntaxTargets.Select((t, _) => t.SemanticTarget!), emit);
+            // Stage 3: Create semantic targets for the distinct syntax targets against the current compilation.
+            // This must not happen in stage 1: a syntax target whose syntax is unchanged is reused across runs
+            // (including single-partial classes whose file did not change), and a semantic target created from an
+            // older compilation would be stale when a declaration it depends on (e.g. an interface in another file)
+            // changed in between. Combining with the compilation keeps this cached when nothing at all changed.
+            IncrementalValuesProvider<IncrementalSemanticTarget> semanticTargets =
+                distinctSyntaxTargets
+                    .Combine(context.CompilationProvider)
+                    .Select((pair, _) =>
+                    {
+                        var (syntaxTarget, compilation) = pair;
+                        var semanticModel = compilation.GetSemanticModel(syntaxTarget.Syntax.SyntaxTree);
+                        return returnWithEvent(syntaxTarget.WithSemanticTarget(CreateSemanticTarget, semanticModel), EventDriver.OnSemanticTargetCreated).SemanticTarget!;
+                    });
+
+            context.RegisterImplementationSourceOutput(semanticTargets, emit);
         }
 
         protected abstract IncrementalSemanticTarget CreateSemanticTarget(ClassDeclarationSyntax node, SemanticModel semanticModel);

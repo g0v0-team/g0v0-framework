@@ -1,5 +1,5 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 using System;
 using System.Collections.Generic;
@@ -15,12 +15,9 @@ namespace osu.Framework.SourceGeneration.Generators
         public long? GenerationId;
         public IncrementalSemanticTarget? SemanticTarget { get; private set; }
 
-        private SemanticModel? semanticModel;
-
-        public IncrementalSyntaxTarget(ClassDeclarationSyntax syntax, SemanticModel semanticModel)
+        public IncrementalSyntaxTarget(ClassDeclarationSyntax syntax)
         {
             Syntax = syntax;
-            this.semanticModel = semanticModel;
         }
 
         public IncrementalSyntaxTarget WithName()
@@ -29,10 +26,12 @@ namespace osu.Framework.SourceGeneration.Generators
             return this;
         }
 
-        public IncrementalSyntaxTarget WithSemanticTarget(Func<ClassDeclarationSyntax, SemanticModel, IncrementalSemanticTarget> createTarget)
+        public IncrementalSyntaxTarget WithSemanticTarget(Func<ClassDeclarationSyntax, SemanticModel, IncrementalSemanticTarget> createTarget, SemanticModel semanticModel)
         {
-            SemanticTarget ??= createTarget(Syntax, semanticModel!);
-            semanticModel = null;
+            // Always (re)create: syntax target instances are reused across generator runs when their syntax is
+            // unchanged, but a semantic target bound to an older compilation is stale if anything it read from
+            // that compilation has changed in the meantime (e.g. an interface in another file).
+            SemanticTarget = createTarget(Syntax, semanticModel);
             return this;
         }
 
