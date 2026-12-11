@@ -1,0 +1,26 @@
+using System;
+using osu.Framework.Extensions.TypeExtensions;
+
+namespace osu.Framework.Allocation
+{
+    public class AccessModifierNotAllowedForCachedValueException : Exception
+    {
+        public AccessModifierNotAllowedForCachedValueException(AccessModifier modifier, string memberDisplayName)
+        {
+        }
+    }
+
+    public class AccessModifierNotAllowedForLoaderMethodException : Exception
+    {
+        public AccessModifierNotAllowedForLoaderMethodException(AccessModifier modifier, string memberDisplayName)
+        {
+        }
+    }
+
+    public class AccessModifierNotAllowedForPropertySetterException : Exception
+    {
+        public AccessModifierNotAllowedForPropertySetterException(AccessModifier modifier, string memberDisplayName)
+        {
+        }
+    }
+}

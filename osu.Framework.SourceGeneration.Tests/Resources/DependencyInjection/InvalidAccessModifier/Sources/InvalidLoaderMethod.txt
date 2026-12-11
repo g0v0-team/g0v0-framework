@@ -1,0 +1,7 @@
+public partial class InvalidLoaderMethod : osu.Framework.Graphics.Drawable
+{
+    [osu.Framework.Allocation.BackgroundDependencyLoader]
+    public void load()
+    {
+    }
+}

@@ -1,5 +1,5 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 #nullable disable
 
@@ -179,7 +179,12 @@ namespace osu.Framework.Allocation
     public abstract class AccessModifierNotAllowedForMemberException : InvalidOperationException
     {
         protected AccessModifierNotAllowedForMemberException(AccessModifier modifier, MemberInfo member, string description)
-            : base($"The access modifier(s) [ {modifier.ToString()} ] are not allowed on \"{member.DeclaringType.ReadableName()}.{member.Name}\". {description}")
+            : this(modifier, $"{member.DeclaringType.ReadableName()}.{member.Name}", description)
+        {
+        }
+
+        protected AccessModifierNotAllowedForMemberException(AccessModifier modifier, string memberDisplayName, string description)
+            : base($"The access modifier(s) [ {modifier.ToString()} ] are not allowed on \"{memberDisplayName}\". {description}")
         {
         }
     }
@@ -190,8 +195,13 @@ namespace osu.Framework.Allocation
     public class AccessModifierNotAllowedForCachedValueException : AccessModifierNotAllowedForMemberException
     {
         public AccessModifierNotAllowedForCachedValueException(AccessModifier modifier, MemberInfo member)
-            : base(modifier, member, $"A field with an attached {nameof(CachedAttribute)} must be private, readonly,"
-                                     + " or be an auto-property with a getter and private (or non-existing) setter.")
+            : this(modifier, $"{member.DeclaringType.ReadableName()}.{member.Name}")
+        {
+        }
+
+        public AccessModifierNotAllowedForCachedValueException(AccessModifier modifier, string memberDisplayName)
+            : base(modifier, memberDisplayName, $"A field with an attached {nameof(CachedAttribute)} must be private, readonly,"
+                                                + " or be an auto-property with a getter and private (or non-existing) setter.")
         {
         }
     }
@@ -202,7 +212,12 @@ namespace osu.Framework.Allocation
     public class AccessModifierNotAllowedForLoaderMethodException : AccessModifierNotAllowedForMemberException
     {
         public AccessModifierNotAllowedForLoaderMethodException(AccessModifier modifier, MemberInfo member)
-            : base(modifier, member, $"A method with an attached {nameof(BackgroundDependencyLoaderAttribute)} must be private.")
+            : this(modifier, $"{member.DeclaringType.ReadableName()}.{member.Name}")
+        {
+        }
+
+        public AccessModifierNotAllowedForLoaderMethodException(AccessModifier modifier, string memberDisplayName)
+            : base(modifier, memberDisplayName, $"A method with an attached {nameof(BackgroundDependencyLoaderAttribute)} must be private.")
         {
         }
     }
@@ -213,7 +228,12 @@ namespace osu.Framework.Allocation
     public class AccessModifierNotAllowedForPropertySetterException : AccessModifierNotAllowedForMemberException
     {
         public AccessModifierNotAllowedForPropertySetterException(AccessModifier modifier, MemberInfo member)
-            : base(modifier, member, $"A property with an attached {nameof(ResolvedAttribute)} must have a private setter.")
+            : this(modifier, $"{member.DeclaringType.ReadableName()}.{member.Name}")
+        {
+        }
+
+        public AccessModifierNotAllowedForPropertySetterException(AccessModifier modifier, string memberDisplayName)
+            : base(modifier, memberDisplayName, $"A property with an attached {nameof(ResolvedAttribute)} must have a private setter.")
         {
         }
     }

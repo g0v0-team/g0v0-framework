@@ -1,5 +1,5 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -61,7 +61,7 @@ namespace osu.Framework.SourceGeneration.Generators.Dependencies.Emitters
                                                         SyntaxFactory.Block(
                                                             emitPrecondition(),
                                                             emitBaseCall(),
-                                                            emitRegistration()))));
+                                                            emitRegistrationOrThrow()))));
         }
 
         private StatementSyntax emitPrecondition()
@@ -100,6 +100,23 @@ namespace osu.Framework.SourceGeneration.Generators.Dependencies.Emitters
                                 .WithLeadingTrivia(
                                     SyntaxFactory.TriviaList(
                                         SyntaxFactory.LineFeed));
+        }
+
+        private StatementSyntax emitRegistrationOrThrow()
+        {
+            // Mirror the reflection activator's creation order (resolved, then loader, then cached): the first invalid
+            // member rejects the whole registration, before anything is registered for this type. The base call above
+            // has already run, so an invalid base type still throws its own exception first.
+            string? invalidThrow =
+                Target.ResolvedMembers.FirstOrDefault(m => m.InvalidAccessThrow != null).InvalidAccessThrow
+                ?? (Target.DependencyLoaderMembers.Count > 1
+                    ? $"throw new global::osu.Framework.Allocation.MultipleDependencyLoaderMethodsException(typeof({Target.GlobalPrefixedTypeName}));"
+                    : Target.DependencyLoaderMembers.FirstOrDefault(m => m.InvalidAccessThrow != null).InvalidAccessThrow)
+                ?? Target.CachedMembers.FirstOrDefault(m => m.InvalidAccessThrow != null).InvalidAccessThrow;
+
+            return invalidThrow != null
+                ? SyntaxFactory.ParseStatement(invalidThrow)
+                : emitRegistration();
         }
 
         private StatementSyntax emitRegistration()

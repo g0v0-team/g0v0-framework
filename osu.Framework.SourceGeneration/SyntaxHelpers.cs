@@ -1,5 +1,5 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 using System.Collections.Generic;
 using System.Linq;
@@ -90,6 +90,70 @@ namespace osu.Framework.SourceGeneration
 
         public static TypeOfExpressionSyntax TypeOf(string typeName)
             => SyntaxFactory.TypeOfExpression(SyntaxFactory.ParseTypeName(typeName));
+
+        /// <summary>
+        /// Whether the given accessor is compiler-generated (an auto-property accessor), mirroring the
+        /// <c>[CompilerGenerated]</c> check performed by the reflection-based dependency activators.
+        /// </summary>
+        public static bool IsAutoAccessor(IMethodSymbol? accessor)
+        {
+            if (accessor == null)
+                return false;
+
+            foreach (var syntaxRef in accessor.DeclaringSyntaxReferences)
+            {
+                switch (syntaxRef.GetSyntax())
+                {
+                    case AccessorDeclarationSyntax accessorSyntax:
+                        return accessorSyntax.Body == null && accessorSyntax.ExpressionBody == null;
+
+                    case PropertyDeclarationSyntax propertySyntax when propertySyntax.ExpressionBody != null:
+                        // expression-bodied property: its getter (if any) is not compiler-generated.
+                        return false;
+
+                    case ParameterSyntax:
+                        // record positional parameter: the property and its accessors are synthesised.
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Formats a framework <c>AccessModifier</c> expression for the given Roslyn accessibility.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="Accessibility.ProtectedAndInternal"/> (private protected) maps to <c>None</c>, matching the
+        /// reflection-based <c>GetAccessModifier</c>, which does not consider that combination.
+        /// </remarks>
+        public static string GetAccessModifierExpression(Accessibility accessibility)
+        {
+            const string prefix = "global::osu.Framework.Extensions.TypeExtensions.AccessModifier";
+
+            return accessibility switch
+            {
+                Accessibility.Public => $"{prefix}.Public",
+                Accessibility.Internal => $"{prefix}.Internal",
+                Accessibility.Protected => $"{prefix}.Protected",
+                Accessibility.ProtectedOrInternal => $"{prefix}.Protected | {prefix}.Internal",
+                _ => $"{prefix}.None",
+            };
+        }
+
+        /// <summary>
+        /// Creates the source text of a statement throwing an access-modifier exception for a member whose
+        /// accessibility the reflection-based activators would reject.
+        /// </summary>
+        public static string CreateAccessModifierThrowStatement(string exceptionGlobalTypeName, Accessibility accessibility, string memberDisplayName)
+            => $"throw new {exceptionGlobalTypeName}({GetAccessModifierExpression(accessibility)}, \"{memberDisplayName}\");";
+
+        /// <summary>
+        /// Creates the source text of a statement throwing a <c>PropertyNotWritableException</c> for a
+        /// <c>[Resolved]</c> property without a setter, which generated assignment code could not compile for.
+        /// </summary>
+        public static string CreatePropertyNotWritableThrowStatement(string globalPrefixedContainingTypeName, string propertyName)
+            => $"throw new global::osu.Framework.Allocation.PropertyNotWritableException(typeof({globalPrefixedContainingTypeName}), \"{propertyName}\");";
 
         public static bool IsBackgroundDependencyLoaderAttribute(AttributeData? attribute)
             => IsBackgroundDependencyLoaderAttribute(attribute?.AttributeClass);
