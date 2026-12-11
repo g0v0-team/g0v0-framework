@@ -368,6 +368,17 @@ namespace osu.Framework.Platform
         {
             var exception = (Exception)args.ExceptionObject;
 
+            // A request failure escaping synchronously (e.g. from a sync Perform() on a game thread) is no more an
+            // application error than one surfacing as an unobserved task exception: log it away from the error pathway
+            // consumers use to notify users and report to developers, and let execution continue.
+            // This does not apply when the runtime is terminating anyway: the process is going down regardless, so the
+            // failure must reach the error pathway as the reason for the crash.
+            if (!args.IsTerminating && getRequestFailures(exception) is { } requestFailures)
+            {
+                logRequestFailures(requestFailures, "unhandled");
+                return;
+            }
+
             logException(exception, "unhandled");
             abortExecutionFromException(sender, exception, args.IsTerminating);
         }
@@ -375,39 +386,54 @@ namespace osu.Framework.Platform
         private void unobservedExceptionHandler(object sender, UnobservedTaskExceptionEventArgs args)
         {
             var actualException = args.Exception.AsSingular();
-            var requestFailure = getRequestFailure(args.Exception);
+            var requestFailures = getRequestFailures(args.Exception);
 
-            if (requestFailure != null)
+            if (requestFailures != null)
             {
-                // A failed request isn't considered an "error" under general scenarios.
-                // However, logging it with low priority is still required.
-                Logger.GetLogger(LoggingTarget.Network)
-                      .Add($"An unobserved request failure occurred for {requestFailure.Url}: {requestFailure.Message}", LogLevel.Verbose, requestFailure);
-
+                logRequestFailures(requestFailures, "unobserved");
                 args.SetObserved();
             }
             else
             {
                 // unobserved exceptions are logged but left unhandled (most of the time they are not intended to be critical).
                 logException(actualException, "unobserved");
-            }
 
-            if (DebugUtils.IsNUnitRunning)
-                abortExecutionFromException(sender, actualException, false);
+                if (DebugUtils.IsNUnitRunning)
+                    abortExecutionFromException(sender, actualException, false);
+            }
+        }
+
+        private static void logRequestFailures(WebRequestException[] requestFailures, string type)
+        {
+            // A failed request isn't considered an "error" under general scenarios.
+            // However, logging it with low priority is still required.
+            foreach (var requestFailure in requestFailures)
+            {
+                Logger.GetLogger(LoggingTarget.Network)
+                      .Add($"An {type} request failure occurred for {requestFailure.Url}: {requestFailure.Message}", LogLevel.Verbose, requestFailure);
+            }
         }
 
         /// <summary>
-        /// Retrieves the failure if every exception surfaced by <paramref name="exception"/> is a <see cref="WebRequestException"/>,
-        /// or <see langword="null"/> if the exception describes anything else.
+        /// Retrieves the failures if <paramref name="exception"/> is a <see cref="WebRequestException"/>, or every exception
+        /// surfaced by it (when aggregated) is one, or <see langword="null"/> if the exception describes anything else.
         /// </summary>
-        private static WebRequestException getRequestFailure(AggregateException exception)
+        private static WebRequestException[] getRequestFailures(Exception exception)
         {
-            var flattened = exception.Flatten();
+            if (exception is WebRequestException webRequestException)
+                return new[] { webRequestException };
 
-            if (flattened.InnerExceptions.Count == 0 || !flattened.InnerExceptions.All(e => e is WebRequestException))
-                return null;
+            if (exception is AggregateException aggregate)
+            {
+                var flattened = aggregate.Flatten();
 
-            return (WebRequestException)flattened.InnerExceptions[0];
+                if (flattened.InnerExceptions.Count == 0 || !flattened.InnerExceptions.All(e => e is WebRequestException))
+                    return null;
+
+                return flattened.InnerExceptions.Cast<WebRequestException>().ToArray();
+            }
+
+            return null;
         }
 
         private void logException(Exception exception, string type)

@@ -1,5 +1,5 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 using System;
 using System.Collections.Generic;
@@ -9,6 +9,7 @@ using System.Threading;
 using osu.Framework.Bindables;
 using osu.Framework.Development;
 using osu.Framework.Extensions.ObjectExtensions;
+using osu.Framework.IO.Network;
 using osu.Framework.Platform;
 using osu.Framework.Statistics;
 using osu.Framework.Timing;
@@ -464,8 +465,10 @@ namespace osu.Framework.Threading
             }
             catch (Exception e)
             {
-                if (UnhandledException != null && !ThreadSafety.IsInputThread)
-                    // the handler schedules back to the input thread, so don't run it if we are already on the input thread
+                // the handler schedules back to the input thread, so don't run it if we are already on the input thread -
+                // except for request failures, which the host logs and continues from rather than aborting execution,
+                // so involving it here cannot schedule a throw back onto this thread.
+                if (UnhandledException != null && (!ThreadSafety.IsInputThread || e is WebRequestException))
                     UnhandledException.Invoke(this, new UnhandledExceptionEventArgs(e, false));
                 else
                     throw;

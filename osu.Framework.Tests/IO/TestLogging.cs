@@ -81,6 +81,46 @@ namespace osu.Framework.Tests.IO
             Logger.NewEntry -= logTest;
         }
 
+        /// <summary>
+        /// A request failure escaping synchronously on a game thread is not an application error:
+        /// it must be logged away from the error pathway and must not abort execution,
+        /// exactly like the same failure surfacing as an unobserved task exception.
+        /// </summary>
+        [Test]
+        public void TestUnhandledRequestFailureDoesNotAbortExecution()
+        {
+            LogEntry resolvedEntry = null;
+
+            void logTest(LogEntry entry)
+            {
+                if (entry.Exception is WebRequestException)
+                    resolvedEntry = entry;
+            }
+
+            Logger.NewEntry += logTest;
+
+            try
+            {
+                using (var host = new TestRunHeadlessGameHost())
+                {
+                    var game = new TestGame();
+                    game.Schedule(() => throw new WebRequestException("https://example.com/api", HttpStatusCode.NotFound, "request failed"));
+                    game.Schedule(game.Exit);
+
+                    // reaching Exit without an escaping exception proves the host did not abort on the request failure.
+                    host.Run(game);
+                }
+            }
+            finally
+            {
+                Logger.NewEntry -= logTest;
+            }
+
+            Assert.IsNotNull(resolvedEntry, "request failure wasn't forwarded by logger");
+            Assert.AreEqual(LogLevel.Verbose, resolvedEntry.Level, "network failures must not be logged at a level which triggers error reporting");
+            Assert.AreEqual(LoggingTarget.Network, resolvedEntry.Target);
+        }
+
         [Test]
         public void TestUnhandledIgnoredException()
         {
