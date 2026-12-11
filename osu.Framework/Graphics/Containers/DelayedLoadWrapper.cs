@@ -7,6 +7,7 @@ using System;
 using System.Threading;
 using JetBrains.Annotations;
 using osu.Framework.Allocation;
+using osu.Framework.Development;
 using osu.Framework.Extensions.PolygonExtensions;
 using osu.Framework.Extensions.TypeExtensions;
 using osu.Framework.Layout;
@@ -152,7 +153,10 @@ namespace osu.Framework.Graphics.Containers
 
             try
             {
-                placeholder = CreateMarkedLoadErrorPlaceholder(failed, exception);
+                // the placeholder factory may load further components on the spot, which can fail for the same reason as the content did. those
+                // must not be isolated in turn (see LoadErrorHandling.IsIsolating).
+                using (LoadErrorHandling.BeginIsolation())
+                    placeholder = CreateMarkedLoadErrorPlaceholder(failed, exception);
             }
             catch (Exception e)
             {

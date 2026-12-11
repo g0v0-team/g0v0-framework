@@ -54,6 +54,39 @@ namespace osu.Framework.Development
         }
 
         /// <summary>
+        /// Whether a load failure is currently being isolated on this thread.
+        /// </summary>
+        /// <remarks>
+        /// Isolating a failure runs synchronously, and reaches out to code which can load further components on the spot, in any container:
+        /// the logger notifies its listeners of the failure, the <see cref="PlaceholderFactory"/> builds the placeholder, and the placeholder is
+        /// loaded. When the failure has a common cause (a broken dependency, or resources every component relies on), those components fail as
+        /// well. A failure while another one is being isolated is therefore discarded without a placeholder, and without notifying log listeners:
+        /// isolating it in turn would only trigger the next failure, until the stack overflows.
+        /// <para>
+        /// This is tracked per thread rather than per execution context, as isolation is synchronous. Work it starts asynchronously runs later,
+        /// outside of it, and its failures are isolated on their own terms.
+        /// </para>
+        /// </remarks>
+        internal static bool IsIsolating => isolationDepth > 0;
+
+        [ThreadStatic]
+        private static int isolationDepth;
+
+        /// <summary>
+        /// Marks a load failure as being isolated on this thread, until the returned scope is disposed (see <see cref="IsIsolating"/>).
+        /// </summary>
+        internal static IsolationScope BeginIsolation()
+        {
+            isolationDepth++;
+            return new IsolationScope();
+        }
+
+        internal readonly struct IsolationScope : IDisposable
+        {
+            public void Dispose() => isolationDepth--;
+        }
+
+        /// <summary>
         /// An optional factory used to create the placeholder drawable which replaces a failed component.
         /// </summary>
         /// <remarks>

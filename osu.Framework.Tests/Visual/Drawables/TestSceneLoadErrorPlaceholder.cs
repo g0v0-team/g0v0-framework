@@ -12,6 +12,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Logging;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
 using osuTK;
@@ -394,6 +395,84 @@ namespace osu.Framework.Tests.Visual.Drawables
                 LoadErrorPlaceholder placeholder = placeholderIn(row);
                 return placeholder.Position == position && placeholder.Margin.Equals(margin);
             });
+        }
+
+        /// <summary>
+        /// Isolating a failure logs it, and the logger notifies its listeners synchronously. A listener which reacts by loading components (e.g. to
+        /// show the error) may fail for the same reason as the original component - a broken dependency, or resources every component relies on.
+        /// That failure must not be isolated and logged to the listener in turn, or each failure would trigger the next until the stack overflows.
+        /// </summary>
+        [Test]
+        public void TestFailureCausedByLogListenerDoesNotRecurse()
+        {
+            Container sink = null;
+            int listenerDepth = 0;
+            int maxListenerDepth = 0;
+
+            void onNewEntry(LogEntry entry)
+            {
+                // the cap only exists so that a regression fails this test, rather than overflowing the stack and taking the test host down.
+                if (entry.Exception is not IntentionalLoadException || !ThreadSafety.IsUpdateThread || listenerDepth >= 10)
+                    return;
+
+                listenerDepth++;
+                maxListenerDepth = Math.Max(maxListenerDepth, listenerDepth);
+
+                try
+                {
+                    sink.Add(new FailingBox { Size = new Vector2(10) });
+                }
+                finally
+                {
+                    listenerDepth--;
+                }
+            }
+
+            AddStep("create sink", () => Child = sink = new Container { RelativeSizeAxes = Axes.Both });
+
+            AddStep("add failing component while a log listener loads components", () =>
+            {
+                Logger.NewEntry += onNewEntry;
+
+                try
+                {
+                    sink.Add(new FailingBox { Size = failed_size });
+                }
+                finally
+                {
+                    Logger.NewEntry -= onNewEntry;
+                }
+            });
+
+            AddAssert("listener only notified of the original failure", () => maxListenerDepth == 1);
+            AddAssert("only the original failure replaced by a placeholder", () => sink.ChildrenOfType<LoadErrorPlaceholder>().Count() == 1);
+        }
+
+        /// <summary>
+        /// A placeholder factory may reach out to other parts of the game (e.g. to post a notification about the failure), loading components which
+        /// can fail for the same reason as the one being replaced. A failure while another is being isolated must not be isolated in turn, even in
+        /// another container, or each new container would ask the factory for another placeholder until the stack overflows.
+        /// </summary>
+        [Test]
+        public void TestFailureCausedByPlaceholderFactoryDoesNotRecurse()
+        {
+            Container elsewhere = null;
+            int factoryCalls = 0;
+
+            AddStep("create scene", () => Child = elsewhere = new Container { RelativeSizeAxes = Axes.Both });
+
+            AddStep("register factory which loads more components", () => LoadErrorHandling.PlaceholderFactory = (failed, exception) =>
+            {
+                // the cap only exists so that a regression fails this test, rather than overflowing the stack and taking the test host down.
+                if (++factoryCalls < 10)
+                    elsewhere.Add(new Container { AutoSizeAxes = Axes.Both, Child = new FailingBox { Size = new Vector2(10) } });
+
+                return new LoadErrorPlaceholder(failed, exception);
+            });
+
+            AddStep("add failing component", () => elsewhere.Add(new FailingBox { Size = failed_size }));
+
+            AddAssert("factory only asked to replace the original failure", () => factoryCalls == 1);
         }
 
         private static LoadErrorPlaceholder placeholderIn(Drawable target) => target.ChildrenOfType<LoadErrorPlaceholder>().Single();

@@ -254,10 +254,16 @@ namespace osu.Framework.Graphics.Containers
                 {
                     // isolate the component so that a single bad component does not abort loading of the entire batch (and, more importantly,
                     // does not take the game down with it as an unhandled exception on the update thread).
-                    Logger.Error(e, $"Failed to load {component.GetType().ReadableName()} via {nameof(LoadComponentsAsync)}."
-                                    + $" Continuing without it, and notifying for a placeholder ({nameof(LoadErrorHandling)}).", recursive: true);
+                    bool nested = LoadErrorHandling.IsIsolating;
 
-                    discardFailedComponent(component);
+                    using (LoadErrorHandling.BeginIsolation())
+                    {
+                        logIsolatedFailure(e, $"Failed to load {component.GetType().ReadableName()} via {nameof(LoadComponentsAsync)}."
+                                              + $" Continuing without it, and notifying for a placeholder ({nameof(LoadErrorHandling)}).", nested);
+
+                        discardFailedComponent(component);
+                    }
+
                     components.RemoveAt(i--);
 
                     Drawable failed = component;
@@ -355,7 +361,21 @@ namespace osu.Framework.Graphics.Containers
         /// </remarks>
         private void isolateFailedChild(Drawable child, Exception exception)
         {
-            if (loadErrorHandlingDepth > 0 || child.IsLoadErrorPlaceholder)
+            if (LoadErrorHandling.IsIsolating)
+            {
+                // this child failed while another failure is being isolated on this thread: inside the placeholder created for it, or in anything
+                // the isolation reached out to (log listeners, the placeholder factory), in any container. it most likely shares its cause, so it is
+                // given up on rather than isolated in turn, which would only fail again until the stack overflows.
+                logIsolatedFailure(exception, $"Failed to load {child.GetType().ReadableName()} in {GetType().ReadableName()} while isolating another load failure."
+                                              + " No replacement will be attempted for this child.", nested: true);
+
+                discardFailedComponent(child);
+                return;
+            }
+
+            using var isolation = LoadErrorHandling.BeginIsolation();
+
+            if (child.IsLoadErrorPlaceholder)
             {
                 // the placeholder created for a previous failure has itself failed to load. rather than recursing, give up on this slot.
                 Logger.Error(exception, $"A load error placeholder in {GetType().ReadableName()} failed to load."
@@ -391,12 +411,12 @@ namespace osu.Framework.Graphics.Containers
             if (IsDisposed)
                 return;
 
-            loadErrorHandlingDepth++;
-
             Drawable placeholder;
 
             try
             {
+                // where this container is already loading or loaded, the placeholder is loaded right away (by AddInternal()). a failure of its own
+                // or of its content then happens within the isolation scope above, and is given up on (see LoadErrorHandling.IsIsolating).
                 placeholder = CreateMarkedLoadErrorPlaceholder(child, exception);
 
                 // the placeholder is aligned with the failed component's slot unconditionally, including for game-provided placeholders: the
@@ -410,10 +430,6 @@ namespace osu.Framework.Graphics.Containers
             {
                 Logger.Error(e, $"Failed to add a load error placeholder for a {child.GetType().ReadableName()} in {GetType().ReadableName()}.");
                 return;
-            }
-            finally
-            {
-                loadErrorHandlingDepth--;
             }
 
             try
@@ -435,7 +451,21 @@ namespace osu.Framework.Graphics.Containers
             }
         }
 
-        private int loadErrorHandlingDepth;
+        /// <summary>
+        /// Logs a load failure which is being isolated.
+        /// </summary>
+        /// <remarks>
+        /// A failure which happened while another one was already being isolated on this thread (see <see cref="LoadErrorHandling.IsIsolating"/>)
+        /// is only written to the log, and kept away from log listeners: they are notified synchronously, and may well be what loaded the failed
+        /// component in the first place (e.g. to display the previous failure), in which case notifying them would only cause the next failure.
+        /// </remarks>
+        private static void logIsolatedFailure(Exception exception, string message, bool nested)
+        {
+            if (nested)
+                Logger.GetLogger(LoggingTarget.Runtime).Add(message, LogLevel.Error, exception, outputToListeners: false);
+            else
+                Logger.Error(exception, message, recursive: true);
+        }
 
         /// <summary>
         /// Whether this <see cref="CompositeDrawable"/> is a load error placeholder, or part of one.
