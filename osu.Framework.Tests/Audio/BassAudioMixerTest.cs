@@ -4,7 +4,6 @@
 #nullable disable
 
 using System;
-using System.Threading;
 using ManagedBass;
 using ManagedBass.Mix;
 using NUnit.Framework;
@@ -226,7 +225,6 @@ namespace osu.Framework.Tests.Audio
         }
 
         [Test]
-        [Ignore("Fails intermittently on CI: a fixed 50ms wait does not guarantee the audio thread has reached the end of the track.")]
         public void TestChannelDoesNotPlayIfReachedEndAndSeekedBackwards()
         {
             bass.RunOnAudioThread(() =>
@@ -235,8 +233,9 @@ namespace osu.Framework.Tests.Audio
                 track.Start();
             });
 
-            Thread.Sleep(50);
-            bass.Update();
+            // Wait deterministically for the end of the track to be reached,
+            // rather than assuming a fixed sleep is enough for the audio thread to get there.
+            AudioTestHelper.WaitUntil(() => track.HasCompleted && bass.Mixer.ChannelIsActive(track) != PlaybackState.Playing, () => bass.Update());
 
             Assert.That(bass.Mixer.ChannelIsActive(track), Is.Not.EqualTo(PlaybackState.Playing));
 
@@ -247,7 +246,6 @@ namespace osu.Framework.Tests.Audio
         }
 
         [Test]
-        [Ignore("Fails intermittently on CI: a fixed 50ms wait does not guarantee the audio thread has reached the end of the track.")]
         public void TestChannelDoesNotPlayIfReachedEndAndMovedMixers()
         {
             bass.RunOnAudioThread(() =>
@@ -256,8 +254,9 @@ namespace osu.Framework.Tests.Audio
                 track.Start();
             });
 
-            Thread.Sleep(50);
-            bass.Update();
+            // Wait deterministically for the end of the track to be reached,
+            // rather than assuming a fixed sleep is enough for the audio thread to get there.
+            AudioTestHelper.WaitUntil(() => track.HasCompleted && bass.Mixer.ChannelIsActive(track) != PlaybackState.Playing, () => bass.Update());
 
             Assert.That(bass.Mixer.ChannelIsActive(track), Is.Not.EqualTo(PlaybackState.Playing));
 

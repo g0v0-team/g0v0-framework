@@ -1,7 +1,8 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 using System;
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using osu.Framework.Allocation;
@@ -21,6 +22,33 @@ namespace osu.Framework.Tests.Audio
             using (var _ = StartNewAudioThread(action))
             {
             }
+        }
+
+        /// <summary>
+        /// Polls <paramref name="condition"/> until it holds or a generous timeout expires.
+        /// Prefer this over fixed sleeps when waiting for real-time audio playback state to change,
+        /// as a fixed wait does not guarantee the audio thread has made progress on a loaded CI machine.
+        /// </summary>
+        /// <param name="condition">The condition to wait for. Evaluated repeatedly on the calling thread.</param>
+        /// <param name="updateAction">An optional action to run between evaluations, e.g. pumping audio component updates.</param>
+        public static void WaitUntil(Func<bool> condition, Action? updateAction = null)
+        {
+            var stopwatch = Stopwatch.StartNew();
+
+            while (stopwatch.ElapsedMilliseconds < 10000)
+            {
+                if (condition())
+                    return;
+
+                updateAction?.Invoke();
+
+                if (condition())
+                    return;
+
+                Thread.Sleep(10);
+            }
+
+            updateAction?.Invoke();
         }
 
         /// <summary>

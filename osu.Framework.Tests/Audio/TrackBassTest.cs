@@ -302,7 +302,6 @@ namespace osu.Framework.Tests.Audio
         }
 
         [Test]
-        [Ignore("Fails intermittently on CI: a fixed 50ms wait does not guarantee the audio thread has reached the end of the track.")]
         public void TestHasCompletedFiresAfterDeviceChange()
         {
             // start playback and wait for completion.
@@ -314,7 +313,9 @@ namespace osu.Framework.Tests.Audio
 
             Assert.IsTrue(track.IsRunning);
 
-            takeEffectsAndUpdateAfter(50);
+            // Wait deterministically for completion to fire after the device change,
+            // rather than assuming a fixed wait is enough for the audio thread to get there.
+            AudioTestHelper.WaitUntil(() => track.HasCompleted && !track.IsRunning, () => bass.Update());
 
             Assert.IsFalse(track.IsRunning);
             Assert.IsTrue(track.HasCompleted);
