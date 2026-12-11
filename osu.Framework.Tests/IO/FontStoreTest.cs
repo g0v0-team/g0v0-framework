@@ -4,6 +4,9 @@
 #nullable disable
 
 using System;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using SharpFNT;
 using osu.Framework.Graphics;
@@ -254,6 +257,29 @@ namespace osu.Framework.Tests.IO
             Assert.That(doubled, Is.Not.Null);
             Assert.That(otherFont, Is.Null);
             Assert.That(malformed, Is.Null);
+        }
+
+        [Test]
+        public void TestTrueTypeConcurrentFirstLoadSharesSingleLoad()
+        {
+            using var glyphStore = new TrueTypeGlyphStore(trueTypeResourceStore, "Figtree-Regular");
+
+            const int thread_count = 32;
+            var tasks = new Task[thread_count];
+
+            using (var barrier = new Barrier(thread_count))
+            {
+                Parallel.For(0, thread_count, i =>
+                {
+                    barrier.SignalAndWait();
+                    tasks[i] = glyphStore.LoadFontAsync();
+                });
+            }
+
+            Task.WaitAll(tasks);
+
+            Assert.That(tasks.Distinct().Count(), Is.EqualTo(1), "concurrent first access must share one load, not start several");
+            Assert.That(glyphStore.HasGlyph('A'), Is.True);
         }
 
         [Test]

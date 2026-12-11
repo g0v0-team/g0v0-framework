@@ -128,7 +128,19 @@ namespace osu.Framework.IO.Stores
             return false;
         }
 
-        public Task LoadFontAsync() => loadTask ??= Task.Factory.StartNew(load, TaskCreationOptions.PreferFairness);
+        public Task LoadFontAsync()
+        {
+            // creation must be atomic: concurrent first access (e.g. a background queue load racing a draw-thread glyph
+            // request) would otherwise each start their own load, and all but the last would leak their FreeType library,
+            // face and pinned font data when their fields are overwritten.
+            if (loadTask == null)
+            {
+                lock (faceLock)
+                    loadTask ??= Task.Factory.StartNew(load, TaskCreationOptions.PreferFairness);
+            }
+
+            return loadTask;
+        }
 
         private void load()
         {
@@ -146,7 +158,7 @@ namespace osu.Framework.IO.Stores
 
             lock (faceLock)
             {
-                if (disposed)
+                if (disposed || face != null)
                     return;
 
                 try

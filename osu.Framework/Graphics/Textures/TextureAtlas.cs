@@ -42,12 +42,17 @@ namespace osu.Framework.Graphics.Textures
         {
             get
             {
-                if (atlasTexture == null)
-                    Reset();
+                // Taken under the same lock as every other atlasTexture access so that a concurrent
+                // Reset() cannot swap the page between the null check and the read below.
+                lock (textureRetrievalLock)
+                {
+                    if (atlasTexture == null)
+                        Reset();
 
-                Debug.Assert(atlasTexture != null, "Atlas texture should not be null after Reset().");
+                    Debug.Assert(atlasTexture != null, "Atlas texture should not be null after Reset().");
 
-                return new TextureWhitePixel(atlasTexture);
+                    return new TextureWhitePixel(atlasTexture);
+                }
             }
         }
 
