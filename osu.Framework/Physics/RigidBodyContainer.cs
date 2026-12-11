@@ -1,5 +1,5 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 #nullable disable
 
@@ -257,7 +257,11 @@ namespace osu.Framework.Physics
         {
             Matrix3 mat = Parent!.DrawInfo.Matrix * ScreenToSimulationSpace;
             Centre = Vector2Extensions.Transform(BoundingBox.Centre, mat);
-            RotationRadians = float.DegreesToRadians(Rotation); // TODO: Fix rotations
+
+            // The body's simulation-space rotation is its local rotation plus the rotation carried by the
+            // parent-to-simulation transform (minus any rotation of the simulation space itself, which the
+            // inverse in ScreenToSimulationSpace already accounts for).
+            RotationRadians = rotationOf(mat) + float.DegreesToRadians(Rotation);
 
             MomentOfInertia = ComputeI();
             UpdateVertices();
@@ -270,8 +274,16 @@ namespace osu.Framework.Physics
         {
             Matrix3 mat = SimulationToScreenSpace * Parent!.DrawInfo.MatrixInverse;
             Position = Vector2Extensions.Transform(Centre, mat) + (Position - BoundingBox.Centre);
-            Rotation = float.RadiansToDegrees(RotationRadians); // TODO: Fix rotations
+
+            // Inverse of ReadState(): convert the simulation-space rotation back into a parent-local one.
+            Rotation = float.RadiansToDegrees(RotationRadians + rotationOf(mat));
         }
+
+        /// <summary>
+        /// The rotation of the local x-axis under the given matrix, in radians.
+        /// Scale (including negative, which flips the axis by pi) does not affect the result beyond that direction.
+        /// </summary>
+        private static float rotationOf(Matrix3 mat) => MathF.Atan2(mat.M12, mat.M11);
 
         /// <summary>
         /// Whether the given screen-space position is contained within the rigid body.

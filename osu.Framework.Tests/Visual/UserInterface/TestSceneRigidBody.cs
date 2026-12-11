@@ -1,8 +1,10 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 using System;
+using NUnit.Framework;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Utils;
@@ -58,6 +60,64 @@ namespace osu.Framework.Tests.Visual.UserInterface
             AddSliderStep("Friction", -1f, 5f, 0f, v => friction = v);
 
             reset();
+        }
+
+        [Test]
+        public void TestReadApplyStateWithRotatedParentAndSimulation()
+        {
+            RigidBodyContainer<Drawable> body = null!;
+            Container simulation = null!;
+            Vector2 centreBefore = default;
+
+            // The body sits under a parent rotated by 30 degrees, while the simulation space itself is
+            // rotated by -20 degrees: simulation-space rotation must account for both, not just the local one.
+            AddStep("create rotated hierarchy", () =>
+            {
+                simulation = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Rotation = -20,
+                };
+
+                var root = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Rotation = 30,
+                    Child = body = new RigidBodyContainer<Drawable>
+                    {
+                        Simulation = simulation,
+                        Position = new Vector2(100, 80),
+                        Size = new Vector2(120, 60),
+                        Rotation = 45,
+                        Child = new Box { RelativeSizeAxes = Axes.Both },
+                    },
+                };
+
+                Child = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Children = new Drawable[] { root, simulation },
+                };
+            });
+
+            AddUntilStep("loaded", () => body.IsLoaded && simulation.IsLoaded);
+
+            AddStep("capture centre", () => centreBefore = body.BoundingBox.Centre);
+            AddStep("read state", () => body.ReadState());
+
+            // parent world rotation (30) + local rotation (45) - simulation world rotation (-20) = 95 degrees.
+            AddAssert("rotation includes parent and simulation rotation", () => Precision.AlmostEquals(body.RotationRadians, float.DegreesToRadians(95), 0.001f));
+
+            AddStep("apply unchanged state", () => body.ApplyState());
+
+            AddAssert("local rotation round-trips", () => Precision.AlmostEquals(body.Rotation, 45, 0.001f));
+            AddAssert("position round-trips", () => Precision.AlmostEquals(body.BoundingBox.Centre, centreBefore, 0.01f));
+
+            AddStep("rotate in simulation space", () => body.RotationRadians += 0.5f);
+            AddStep("apply rotated state", () => body.ApplyState());
+
+            AddAssert("local rotation moved by simulation delta", () => Precision.AlmostEquals(body.Rotation, 45 + float.RadiansToDegrees(0.5f), 0.001f));
+            AddAssert("pure rotation does not move the centre", () => Precision.AlmostEquals(body.BoundingBox.Centre, centreBefore, 0.01f));
         }
 
         private bool overlapsAny(Drawable d)
