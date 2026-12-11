@@ -1,5 +1,5 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 using System;
 using System.Collections.Generic;
@@ -182,6 +182,77 @@ namespace osu.Framework.Tests.Visual.Drawables
             AddUntilStep("free was run", () => drawable2.FreedCount == 2);
 
             AddAssert("no excess constructed count", () => pool.CountExcessConstructed == 0);
+        }
+
+        [Test]
+        public void TestReturnForeignDrawableThrows()
+        {
+            resetWithNewPool(() => new TestPool(TimePerAction, 1));
+
+            TestDrawable foreign = null!;
+            DrawablePool<TestDrawable> otherPool = null!;
+
+            AddStep("create other pool", () =>
+            {
+                otherPool = new TestPool(TimePerAction, 1);
+                Add(otherPool);
+            });
+
+            AddUntilStep("other pool loaded", () => otherPool.LoadState >= LoadState.Ready);
+
+            AddStep("consume and return foreign drawable to its own pool", () =>
+            {
+                foreign = otherPool.Get();
+                foreign.Return();
+            });
+
+            AddAssert("foreign drawable is available in its own pool", () => otherPool.CountAvailable == 1);
+
+            AddAssert("returning to the wrong pool throws", () =>
+            {
+                try
+                {
+                    pool.Return(foreign);
+                    return false;
+                }
+                catch (InvalidOperationException)
+                {
+                    return true;
+                }
+            });
+
+            AddAssert("foreign drawable still only in its own pool", () => otherPool.CountAvailable == 1 && pool.CountAvailable == 1);
+        }
+
+        [Test]
+        public void TestDoubleReturnToPoolThrows()
+        {
+            resetWithNewPool(() => new TestPool(TimePerAction, 1));
+
+            TestDrawable drawable = null!;
+
+            AddStep("consume and return drawable", () =>
+            {
+                drawable = pool.Get();
+                drawable.Return();
+            });
+
+            AddUntilStep("drawable is back in pool", () => pool.CountAvailable == 1);
+
+            AddAssert("returning again directly to the pool throws", () =>
+            {
+                try
+                {
+                    pool.Return(drawable);
+                    return false;
+                }
+                catch (InvalidOperationException)
+                {
+                    return true;
+                }
+            });
+
+            AddAssert("drawable was not duplicated in pool", () => pool.CountAvailable == 1);
         }
 
         [Test]

@@ -1,5 +1,5 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 #nullable disable
 
@@ -32,6 +32,10 @@ namespace osu.Framework.Graphics.Pooling
 
         private readonly Stack<T> pool = new Stack<T>();
 
+        // Mirrors the contents of <see cref="pool"/> so that returning an already-pooled drawable can be rejected
+        // instead of pushing it a second time (which would hand the same instance out to two consumers).
+        private readonly HashSet<T> pooledDrawables = new HashSet<T>();
+
         // ReSharper disable once StaticMemberInGenericType (this is intentional, we want a separate count per type).
         private static int poolInstanceID;
 
@@ -58,7 +62,7 @@ namespace osu.Framework.Graphics.Pooling
         private void load()
         {
             for (int i = 0; i < initialSize; i++)
-                pool.Push(create());
+                pushToPool(create());
             CurrentPoolSize = initialSize;
 
             LoadComponents(pool.ToArray());
@@ -83,7 +87,11 @@ namespace osu.Framework.Graphics.Pooling
                 return;
             }
 
-            //TODO: check the drawable was sourced from this pool for safety.
+            if (pooledDrawable.OwningPool != this)
+                throw new InvalidOperationException("Drawable was not sourced from this pool");
+
+            if (pooledDrawables.Contains(typedDrawable))
+                throw new InvalidOperationException("Drawable was already returned to this pool");
 
             if (CountAvailable >= maximumSize)
             {
@@ -96,7 +104,7 @@ namespace osu.Framework.Graphics.Pooling
             }
             else
             {
-                pool.Push(typedDrawable);
+                pushToPool(typedDrawable);
             }
 
             CountInUse--;
@@ -114,7 +122,9 @@ namespace osu.Framework.Graphics.Pooling
             if (LoadState <= LoadState.Loading)
                 throw new InvalidOperationException($"A {nameof(DrawablePool<>)} must be in a loaded state before retrieving pooled drawables.");
 
-            if (!pool.TryPop(out var drawable))
+            if (pool.TryPop(out var drawable))
+                pooledDrawables.Remove(drawable);
+            else
             {
                 drawable = create();
 
@@ -155,12 +165,20 @@ namespace osu.Framework.Graphics.Pooling
             return drawable;
         }
 
+        private void pushToPool(T drawable)
+        {
+            pool.Push(drawable);
+            pooledDrawables.Add(drawable);
+        }
+
         protected override void Dispose(bool isDisposing)
         {
             base.Dispose(isDisposing);
 
             foreach (var p in pool)
                 p.Dispose();
+
+            pooledDrawables.Clear();
 
             CountInUse = 0;
             CountExcessConstructed = 0;

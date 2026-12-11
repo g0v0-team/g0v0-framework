@@ -1,5 +1,5 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 using System;
 using osu.Framework.Extensions.EnumExtensions;
@@ -10,7 +10,7 @@ namespace osu.Framework.Graphics.Pooling
 {
     public partial class PoolableDrawable : CompositeDrawable
     {
-        public override bool DisposeOnDeathRemoval => pool == null && base.DisposeOnDeathRemoval;
+        public override bool DisposeOnDeathRemoval => OwningPool == null && base.DisposeOnDeathRemoval;
 
         /// <summary>
         /// Whether this pooled drawable is currently in use.
@@ -20,9 +20,12 @@ namespace osu.Framework.Graphics.Pooling
         /// <summary>
         /// Whether this drawable is currently managed by a pool.
         /// </summary>
-        public bool IsInPool => pool != null;
+        public bool IsInPool => OwningPool != null;
 
-        private IDrawablePool? pool;
+        /// <summary>
+        /// The pool this drawable is associated with, if any.
+        /// </summary>
+        internal IDrawablePool? OwningPool { get; private set; }
 
         /// <summary>
         /// A flag to keep the drawable present to guarantee the prepare call can be performed as a scheduled call.
@@ -54,7 +57,7 @@ namespace osu.Framework.Graphics.Pooling
 
             // intentionally don't throw if a pool was not associated or otherwise.
             // supports use of PooledDrawables outside of a pooled scenario without special handling.
-            pool?.Return(this);
+            OwningPool?.Return(this);
             waitingForPrepare = false;
         }
 
@@ -84,10 +87,10 @@ namespace osu.Framework.Graphics.Pooling
             if (IsInUse)
                 throw new InvalidOperationException($"This {nameof(PoolableDrawable)} is still in use");
 
-            if (pool != null && this.pool != null)
+            if (pool != null && OwningPool != null)
                 throw new InvalidOperationException($"This {nameof(PoolableDrawable)} is already in a pool");
 
-            this.pool = pool;
+            OwningPool = pool;
         }
 
         /// <summary>
