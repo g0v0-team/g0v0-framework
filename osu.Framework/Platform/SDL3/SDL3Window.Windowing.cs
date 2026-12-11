@@ -1,5 +1,5 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 using System;
 using System.Collections.Generic;
@@ -30,7 +30,23 @@ namespace osu.Framework.Platform.SDL3
 
             fetchDisplays();
 
-            DisplaysChanged += _ => CurrentDisplayBindable.Default = PrimaryDisplay;
+            DisplaysChanged += _ =>
+            {
+                CurrentDisplayBindable.Default = PrimaryDisplay;
+
+                // A resolution-only change replaces the Display instances in Displays, but the bindable keeps pointing at
+                // the stale instance (its value only follows the default while it mirrors it), leaving stale bounds/modes
+                // behind. Re-point it at the fresh instance for the same display index.
+                Display current = CurrentDisplayBindable.Value;
+
+                if (current != null)
+                {
+                    Display refreshed = Displays.ElementAtOrDefault(current.Index) ?? PrimaryDisplay;
+
+                    if (!refreshed.Equals(current))
+                        CurrentDisplayBindable.Value = refreshed;
+                }
+            };
             CurrentDisplayBindable.Default = PrimaryDisplay;
             CurrentDisplayBindable.ValueChanged += evt =>
             {
