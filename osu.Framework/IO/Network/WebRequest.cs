@@ -73,6 +73,25 @@ namespace osu.Framework.IO.Network
         /// </summary>
         public string Url;
 
+        /// <summary>
+        /// Identifies this request in logs and exceptions, with the query string omitted: query parameters may carry
+        /// credentials or signatures that should not be persisted to log files, and every failure path must report the
+        /// request identically regardless of how its effective URL was assembled.
+        /// </summary>
+        private string urlForException
+        {
+            get
+            {
+                string url = Url;
+
+                if (url == null)
+                    return null;
+
+                int queryIndex = url.IndexOf('?');
+                return queryIndex >= 0 ? url.Substring(0, queryIndex) : url;
+            }
+        }
+
         public HttpMethod Method = HttpMethod.Get;
 
         /// <summary>
@@ -136,6 +155,7 @@ namespace osu.Framework.IO.Network
         private byte[] buffer;
         private bool? allowInsecureRequests;
         private bool completed;
+        private bool failureReported;
 
         private static readonly HttpClient client = new HttpClient(
             new SocketsHttpHandler
@@ -286,7 +306,7 @@ namespace osu.Framework.IO.Network
 
             if (!AllowInsecureRequests && !url.StartsWith(@"https://", StringComparison.Ordinal))
             {
-                logger.Add($"Insecure request was automatically converted to https ({Url})");
+                logger.Add($"Insecure request was automatically converted to https ({urlForException})");
                 url = "https://" + url.Replace("http://", string.Empty);
             }
 
@@ -298,6 +318,9 @@ namespace osu.Framework.IO.Network
             using (timeoutToken = new CancellationTokenSource())
             using (var linkedToken = CancellationTokenSource.CreateLinkedTokenSource(abortToken.Token, timeoutToken.Token, cancellationToken))
             {
+                // byte counts (and the retry decision based on them) are per-attempt; a retry must not inherit the previous attempt's total.
+                responseBytesRead = 0;
+
                 try
                 {
                     PrePerform();
@@ -406,12 +429,15 @@ namespace osu.Framework.IO.Network
                         }
                     }
                 }
-                catch (Exception) when (timeoutToken.IsCancellationRequested)
+                // Only cancellation-shaped exceptions are reclassified as timeout/abort here. Anything else is the caller's own
+                // failure (e.g. thrown by PrePerform) and must not be silently swallowed just because a token happens to be cancelled,
+                // and a failure already reported by Complete() must keep propagating rather than being replaced by a timeout/abort.
+                catch (OperationCanceledException) when (timeoutToken.IsCancellationRequested && !failureReported)
                 {
-                    await Complete(new WebRequestException(url, WebExceptionStatus.Timeout,
-                        $"Request to {url} timed out after {timeSinceLastAction / 1000} seconds idle (read {responseBytesRead} bytes, retried {RetryCount} times).")).ConfigureAwait(false);
+                    await Complete(new WebRequestException(urlForException, WebExceptionStatus.Timeout,
+                        $"Request to {urlForException} timed out after {timeSinceLastAction / 1000} seconds idle (read {responseBytesRead} bytes, retried {RetryCount} times).")).ConfigureAwait(false);
                 }
-                catch (Exception) when (abortToken.IsCancellationRequested || cancellationToken.IsCancellationRequested)
+                catch (OperationCanceledException) when ((abortToken.IsCancellationRequested || cancellationToken.IsCancellationRequested) && !failureReported)
                 {
                     onAborted();
                 }
@@ -430,7 +456,7 @@ namespace osu.Framework.IO.Network
                 // Aborting via the cancellation token will not set the correct aborted/completion states. Make sure they're set here.
                 Abort();
 
-                Complete(new WebRequestException(url, WebExceptionStatus.RequestCanceled, $"Request to {url} aborted by user."));
+                Complete(new WebRequestException(urlForException, WebExceptionStatus.RequestCanceled, $"Request to {urlForException} aborted by user."));
             }
         }
 
@@ -505,6 +531,7 @@ namespace osu.Framework.IO.Network
 
             bool wasTimeout = false;
             bool wasMacOSNetworkBlock = false;
+            bool responseFullyRead = false;
 
             if (e != null)
             {
@@ -549,14 +576,20 @@ namespace osu.Framework.IO.Network
                     }
 
                     // failures which happened while reading the response body off the wire.
-                    case HttpIOException or SocketException:
+                    // a corrupt or truncated compressed body surfaces as InvalidDataException from the decompression layer,
+                    // which is a transport failure, not a failure of the caller's code.
+                    case HttpIOException or SocketException or InvalidDataException:
                         e = createTransportFailure(e);
                         break;
                 }
             }
             else if (!response.IsSuccessStatusCode)
             {
-                e = new WebRequestException(Url, response.StatusCode, $"Request failed with status code {(int)response.StatusCode} ({response.StatusCode}).");
+                e = new WebRequestException(urlForException, response.StatusCode, $"Request failed with status code {(int)response.StatusCode} ({response.StatusCode}).");
+
+                // the (error) body has been read to completion by beginResponse() before Complete() runs, so it does not
+                // count against the retry decision below the way a partially-read successful body would.
+                responseFullyRead = true;
 
                 switch (response.StatusCode)
                 {
@@ -571,17 +604,17 @@ namespace osu.Framework.IO.Network
 
             if (e != null)
             {
-                if (allowRetry && RetryCount < MAX_RETRIES && responseBytesRead == 0)
+                if (allowRetry && RetryCount < MAX_RETRIES && (responseBytesRead == 0 || responseFullyRead))
                 {
                     RetryCount++;
 
-                    logger.Add($@"Request to {Url} failed with {e} (retrying {RetryCount}/{MAX_RETRIES}).");
+                    logger.Add($@"Request to {urlForException} failed with {e} (retrying {RetryCount}/{MAX_RETRIES}).");
 
                     //do a retry
                     return internalPerform();
                 }
 
-                logger.Add($"Request to {Url} failed with {e}.");
+                logger.Add($"Request to {urlForException} failed with {e}.");
 
                 if (ResponseStream?.CanSeek == true && ResponseStream.Length > 0)
                 {
@@ -607,7 +640,7 @@ namespace osu.Framework.IO.Network
                 }
             }
             else
-                logger.Add($@"Request to {Url} successfully completed!");
+                logger.Add($@"Request to {urlForException} successfully completed!");
 
             // if a failure happened on performing the request, there are still situations where we want to process the response.
             // consider the case of a server returned error code which triggers a WebException, but the server is also returning details on the error in the response.
@@ -621,7 +654,8 @@ namespace osu.Framework.IO.Network
                 // that said, we don't really care about an error when processing the response if there is already a higher level exception.
                 if (e == null)
                 {
-                    logger.Add($"Processing response from {Url} failed with {se}.");
+                    logger.Add($"Processing response from {urlForException} failed with {se}.");
+                    failureReported = true;
                     Failed?.Invoke(se);
                     Completed = true;
                     Aborted = true;
@@ -636,6 +670,7 @@ namespace osu.Framework.IO.Network
             }
             else
             {
+                failureReported = true;
                 Failed?.Invoke(e);
                 Completed = true;
                 Aborted = true;
@@ -652,7 +687,7 @@ namespace osu.Framework.IO.Network
         {
             // a proxy which refuses to tunnel the request reports its own status code, but the server itself was never reached.
             if (exception is HttpRequestException { StatusCode: { } statusCode, HttpRequestError: not HttpRequestError.ProxyTunnelError })
-                return new WebRequestException(Url, statusCode, $"Request failed with status code {(int)statusCode} ({statusCode}).", exception);
+                return new WebRequestException(urlForException, statusCode, $"Request failed with status code {(int)statusCode} ({statusCode}).", exception);
 
             WebExceptionStatus status = exception switch
             {
@@ -664,14 +699,15 @@ namespace osu.Framework.IO.Network
                     HttpRequestError.SecureConnectionError => WebExceptionStatus.SecureChannelFailure,
                     HttpRequestError.ResponseEnded => WebExceptionStatus.ConnectionClosed,
                     HttpRequestError.HttpProtocolError => WebExceptionStatus.ProtocolError,
+                    HttpRequestError.InvalidResponse => WebExceptionStatus.ProtocolError,
                     _ => WebExceptionStatus.UnknownError,
                 },
-                HttpIOException => WebExceptionStatus.ReceiveFailure,
+                HttpIOException or InvalidDataException => WebExceptionStatus.ReceiveFailure,
                 SocketException => WebExceptionStatus.ConnectFailure,
                 _ => WebExceptionStatus.UnknownError,
             };
 
-            return new WebRequestException(Url, status, $"Request failed: {exception.Message}", exception);
+            return new WebRequestException(urlForException, status, $"Request failed: {exception.Message}", exception);
         }
 
         /// <summary>

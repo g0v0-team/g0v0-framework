@@ -38,13 +38,16 @@ namespace osu.Framework.IO.Network
         /// </summary>
         /// <remarks>
         /// Requests cancelled by the consumer are not considered connectivity failures as they were abandoned deliberately.
+        /// Every other failure without a response counts, including transport failures which could not be classified further
+        /// (e.g. proxy or protocol errors): consumers treat a non-connectivity failure as a rejection by the server (for instance
+        /// by discarding credentials), so an unclassified transport failure must not be reported as one.
         /// </remarks>
         public bool IsConnectivityFailure => StatusCode == null && Status != WebExceptionStatus.RequestCanceled;
 
         /// <summary>
         /// Whether the server responded, but indicated that it failed to handle the request (i.e. a 5xx status code).
         /// </summary>
-        public bool IsServerError => StatusCode is { } statusCode && (int)statusCode >= 500;
+        public bool IsServerError => StatusCode is { } statusCode && (int)statusCode is >= 500 and <= 599;
 
         /// <summary>
         /// Creates a new <see cref="WebRequestException"/> for a request which failed without a response being received.

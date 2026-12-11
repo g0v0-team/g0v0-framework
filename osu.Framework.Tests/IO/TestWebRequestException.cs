@@ -4,6 +4,7 @@
 using System;
 using System.Net;
 using System.Net.Http;
+using System.Threading;
 using NUnit.Framework;
 using osu.Framework.IO.Network;
 using WebRequest = osu.Framework.IO.Network.WebRequest;
@@ -70,6 +71,60 @@ namespace osu.Framework.Tests.IO
                 Assert.IsNull(exception.StatusCode);
                 Assert.AreEqual(status, exception.Status);
             });
+        }
+
+        [Test]
+        public void TestServerErrorUpperBoundary()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.IsTrue(new WebRequestException("https://example.com/api", (HttpStatusCode)599, "boundary").IsServerError, "599 is the last 5xx code");
+                Assert.IsFalse(new WebRequestException("https://example.com/api", (HttpStatusCode)600, "not a real status code").IsServerError, "600 is not a 5xx code");
+            });
+        }
+
+        /// <summary>
+        /// Transport failures which could not be classified further must still count as connectivity failures,
+        /// as consumers treat anything else as the server rejecting the request (e.g. by discarding credentials).
+        /// </summary>
+        [Test]
+        public void TestUnclassifiedTransportFailureIsConnectivityFailure([Values(WebExceptionStatus.UnknownError, WebExceptionStatus.ProtocolError, WebExceptionStatus.SendFailure)] WebExceptionStatus status)
+        {
+            var exception = new WebRequestException("https://example.com/api", status, "failure");
+
+            Assert.Multiple(() =>
+            {
+                Assert.IsTrue(exception.IsConnectivityFailure, $"{status} without a response must count as a connectivity failure");
+                Assert.IsFalse(exception.IsServerError);
+            });
+        }
+
+        /// <summary>
+        /// A failure thrown by the caller's own code (here <see cref="WebRequest.PrePerform"/>) must surface as itself,
+        /// even when the request token is already cancelled - it is not an abort.
+        /// </summary>
+        [Test]
+        public void TestCallerFailureIsNotSwallowedByCancelledToken()
+        {
+            var request = new PrePerformThrowingWebRequest("https://example.com/api");
+            using var cancellation = new CancellationTokenSource();
+            cancellation.Cancel();
+
+            Exception? failedException = null;
+            request.Failed += e => failedException = e;
+
+            Assert.ThrowsAsync<InvalidOperationException>(() => request.PerformAsync(cancellation.Token));
+            Assert.IsInstanceOf<InvalidOperationException>(failedException);
+        }
+
+        private class PrePerformThrowingWebRequest : WebRequest
+        {
+            public PrePerformThrowingWebRequest(string url)
+                : base(url)
+            {
+            }
+
+            protected override void PrePerform() => throw new InvalidOperationException("caller's own failure");
         }
 
         /// <summary>

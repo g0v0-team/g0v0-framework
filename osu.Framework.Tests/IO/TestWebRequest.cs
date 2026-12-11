@@ -8,7 +8,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -518,6 +520,189 @@ namespace osu.Framework.Tests.IO
             Assert.AreEqual(WebExceptionStatus.Timeout, requestException.Status);
             Assert.IsNull(requestException.StatusCode);
             Assert.IsTrue(requestException.IsConnectivityFailure);
+        }
+
+        /// <summary>
+        /// A 504 response with a body is still a timeout worth retrying: the error body having been read
+        /// must not disqualify the retry the way a partially-read successful body would.
+        /// </summary>
+        [Test]
+        public void TestStatusCodeTimeoutWithBodyIsRetried()
+        {
+            int hits = 0;
+            byte[] body = Encoding.UTF8.GetBytes("gateway timeout");
+
+            // a bare TcpListener avoids HttpListener's URLACL requirements on Windows.
+            var serverListener = new TcpListener(IPAddress.Loopback, 0);
+            serverListener.Start();
+            int port = ((IPEndPoint)serverListener.LocalEndpoint).Port;
+
+            using var stop = new CancellationTokenSource();
+
+            var server = Task.Run(() =>
+            {
+                try
+                {
+                    while (!stop.IsCancellationRequested)
+                    {
+                        using TcpClient client = serverListener.AcceptTcpClient();
+                        client.ReceiveTimeout = 5000;
+
+                        NetworkStream stream = client.GetStream();
+
+                        // consume the request headers before responding.
+                        byte[] buffer = new byte[4096];
+                        int readSoFar = 0;
+
+                        while (readSoFar < buffer.Length && Encoding.ASCII.GetString(buffer, 0, readSoFar).IndexOf("\r\n\r\n", StringComparison.Ordinal) < 0)
+                        {
+                            int read = stream.Read(buffer, readSoFar, buffer.Length - readSoFar);
+
+                            if (read == 0)
+                                break;
+
+                            readSoFar += read;
+                        }
+
+                        Interlocked.Increment(ref hits);
+
+                        byte[] headers = Encoding.ASCII.GetBytes($"HTTP/1.1 504 Gateway Timeout\r\nContent-Type: text/plain\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n");
+                        stream.Write(headers, 0, headers.Length);
+                        stream.Write(body, 0, body.Length);
+                        stream.Flush();
+                    }
+                }
+                catch (Exception) when (stop.IsCancellationRequested)
+                {
+                    // listener stopped at test teardown.
+                }
+                finally
+                {
+                    serverListener.Stop();
+                }
+            });
+
+            try
+            {
+                var request = new WebRequest($"http://127.0.0.1:{port}/")
+                {
+                    Method = HttpMethod.Get,
+                    Timeout = 5000,
+                };
+
+                Exception thrownException = null;
+                request.Failed += e => thrownException = e;
+
+                Assert.Throws<WebRequestException>(request.Perform);
+
+                var requestException = (WebRequestException)thrownException;
+                Assert.Multiple(() =>
+                {
+                    Assert.AreEqual(HttpStatusCode.GatewayTimeout, requestException.StatusCode);
+                    Assert.AreEqual(WebRequest.MAX_RETRIES, request.RetryCount);
+                    Assert.AreEqual(WebRequest.MAX_RETRIES + 1, hits);
+                });
+            }
+            finally
+            {
+                stop.Cancel();
+                serverListener.Stop();
+                server.Wait(TimeSpan.FromSeconds(5));
+            }
+        }
+
+        /// <summary>
+        /// A timed-out request's failure must identify the request by its base URL only:
+        /// query parameters (which may carry credentials) must not leak into the exception or its message.
+        /// </summary>
+        [Test]
+        public void TestTimeoutFailureDoesNotLeakQueryString()
+        {
+            var serverListener = new TcpListener(IPAddress.Loopback, 0);
+            serverListener.Start();
+            int port = ((IPEndPoint)serverListener.LocalEndpoint).Port;
+            string prefix = $"http://127.0.0.1:{port}/";
+
+            using var stop = new CancellationTokenSource();
+
+            var server = Task.Run(() =>
+            {
+                try
+                {
+                    while (!stop.IsCancellationRequested)
+                    {
+                        using TcpClient client = serverListener.AcceptTcpClient();
+
+                        try
+                        {
+                            client.ReceiveTimeout = 5000;
+                            NetworkStream stream = client.GetStream();
+
+                            byte[] buffer = new byte[4096];
+                            int readSoFar = 0;
+
+                            while (readSoFar < buffer.Length && Encoding.ASCII.GetString(buffer, 0, readSoFar).IndexOf("\r\n\r\n", StringComparison.Ordinal) < 0)
+                            {
+                                int read = stream.Read(buffer, readSoFar, buffer.Length - readSoFar);
+
+                                if (read == 0)
+                                    break;
+
+                                readSoFar += read;
+                            }
+
+                            // stay silent well past the client's request timeout.
+                            for (int i = 0; i < 50 && !stop.IsCancellationRequested; i++)
+                                Thread.Sleep(100);
+
+                            byte[] headers = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                            stream.Write(headers, 0, headers.Length);
+                            stream.Flush();
+                        }
+                        catch (Exception)
+                        {
+                            // the client timed out and went away.
+                        }
+                    }
+                }
+                catch (Exception) when (stop.IsCancellationRequested)
+                {
+                    // listener stopped at test teardown.
+                }
+                finally
+                {
+                    serverListener.Stop();
+                }
+            });
+
+            try
+            {
+                var request = new WebRequest($"{prefix}?token=secret123")
+                {
+                    Method = HttpMethod.Get,
+                    Timeout = 300,
+                    AllowRetryOnTimeout = false,
+                };
+
+                Exception thrownException = null;
+                request.Failed += e => thrownException = e;
+
+                Assert.Throws<WebRequestException>(request.Perform);
+
+                var requestException = (WebRequestException)thrownException;
+                Assert.Multiple(() =>
+                {
+                    Assert.AreEqual(WebExceptionStatus.Timeout, requestException.Status);
+                    Assert.AreEqual(prefix, requestException.Url);
+                    Assert.IsFalse(requestException.Message.Contains("secret123"), "query parameters must not leak into the failure message");
+                });
+            }
+            finally
+            {
+                stop.Cancel();
+                serverListener.Stop();
+                server.Wait(TimeSpan.FromSeconds(5));
+            }
         }
 
         /// <summary>
