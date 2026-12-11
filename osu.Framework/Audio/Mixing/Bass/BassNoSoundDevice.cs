@@ -48,6 +48,12 @@ namespace osu.Framework.Audio.Mixing.Bass
         {
             lock (sync)
             {
+                // BASS_DEVICE_REINIT frees and reinitialises the device, which invalidates every handle owned by live
+                // offline mixers (mixer, streams, samples). While any exist, only ensure the device is initialised.
+                const DeviceInitFlags reinit = (DeviceInitFlags)128; // BASS_DEVICE_REINIT
+                if (offlineUsers > 0)
+                    flags &= ~reinit;
+
                 if (!ManagedBass.Bass.Init(ManagedBass.Bass.NoSoundDevice, Flags: flags) && ManagedBass.Bass.LastError != Errors.Already)
                     return false;
 

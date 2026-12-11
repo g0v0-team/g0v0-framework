@@ -133,6 +133,156 @@ namespace osu.Framework.Tests.Audio
         }
 
         [Test]
+        public void PlaybackInitialisationDoesNotReinitialiseDeviceWhileOfflineMixerLive()
+        {
+            using var mixer = new OfflineAudioMixer();
+            int stream = 0;
+            StreamProcedure source = (_, buffer, length, _) =>
+            {
+                float[] data = new float[length / sizeof(float)];
+                for (int i = 0; i < data.Length; i++)
+                    data[i] = 0.125f;
+                Marshal.Copy(data, 0, buffer, data.Length);
+                return length;
+            };
+
+            try
+            {
+                stream = Bass.CreateStream(48000, 2, BassFlags.Decode | BassFlags.Float, source);
+                Assert.That(stream, Is.Not.Zero);
+                Assert.That(BassMix.MixerAddChannel(((BassAudioMixer)mixer.Mixer).Handle, stream, BassFlags.MixerChanNoRampin), Is.True);
+
+                float[] output = new float[1600];
+                mixer.Read(output, 800);
+                Assert.That(output, Is.All.EqualTo(0.125f).Within(0.0001));
+
+                // live playback falling back to the no-sound device must not REINIT it out from under the offline mixer.
+                Assert.That(BassNoSoundDevice.InitialiseForPlayback((DeviceInitFlags)128), Is.True);
+
+                mixer.Read(output, 800);
+                Assert.That(output, Is.All.EqualTo(0.125f).Within(0.0001), "offline mixer handles must survive playback initialisation");
+                GC.KeepAlive(source);
+            }
+            finally
+            {
+                if (stream != 0)
+                    Bass.StreamFree(stream);
+
+                BassNoSoundDevice.ReleaseFromPlayback();
+            }
+        }
+
+        [Test]
+        public void SeekAfterDisposeRequestReturnsFalse()
+        {
+            // Generate a one-second mono WAV.
+            byte[] wav;
+
+            using (var stream = new System.IO.MemoryStream())
+            using (var writer = new System.IO.BinaryWriter(stream))
+            {
+                writer.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));
+                writer.Write(36 + 48000 * 2);
+                writer.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+                writer.Write(16);
+                writer.Write((short)1);
+                writer.Write((short)1);
+                writer.Write(48000);
+                writer.Write(96000);
+                writer.Write((short)2);
+                writer.Write((short)16);
+                writer.Write(System.Text.Encoding.ASCII.GetBytes("data"));
+                writer.Write(48000 * 2);
+                for (int i = 0; i < 48000; i++)
+                    writer.Write((short)8192);
+                wav = stream.ToArray();
+            }
+
+            using var mixer = new OfflineAudioMixer();
+            var factory = Task.Run(() => new SampleBassFactory(wav, "timeline", (BassAudioMixer)mixer.Mixer)).GetAwaiter().GetResult();
+            var sample = factory.CreateSample();
+            var channel = Task.Run(sample.GetChannel).GetAwaiter().GetResult();
+
+            try
+            {
+                factory.Update();
+                Assert.That(sample.Length, Is.GreaterThan(500));
+
+                // Disposal is only enqueued here - the audio thread has not run it, so IsDisposed is not yet set.
+                // Done on a fresh (non-audio, non-update) thread so the seek takes the queued path, as it would for a game thread.
+                bool seekResult = Task.Run(() =>
+                {
+                    channel.Dispose();
+                    return channel.Seek(500);
+                }).GetAwaiter().GetResult();
+
+                Assert.That(seekResult, Is.False, "a seek whose action was dropped by disposal must not claim success");
+            }
+            finally
+            {
+                channel.Update();
+                factory.Dispose();
+                factory.Update();
+            }
+        }
+
+        [Test]
+        public void AddChannelWithZeroHandleIsIgnored()
+        {
+            // Generate a valid one-second mono WAV for the sample factory.
+            byte[] wav;
+
+            using (var stream = new System.IO.MemoryStream())
+            using (var writer = new System.IO.BinaryWriter(stream))
+            {
+                writer.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));
+                writer.Write(36 + 48000 * 2);
+                writer.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+                writer.Write(16);
+                writer.Write((short)1);
+                writer.Write((short)1);
+                writer.Write(48000);
+                writer.Write(96000);
+                writer.Write((short)2);
+                writer.Write((short)16);
+                writer.Write(System.Text.Encoding.ASCII.GetBytes("data"));
+                writer.Write(48000 * 2);
+                for (int i = 0; i < 48000; i++)
+                    writer.Write((short)8192);
+                wav = stream.ToArray();
+            }
+
+            using var mixer = new OfflineAudioMixer();
+            var factory = Task.Run(() => new SampleBassFactory(wav, "timeline", (BassAudioMixer)mixer.Mixer)).GetAwaiter().GetResult();
+            var sample = factory.CreateSample();
+            var channel = Task.Run(sample.GetChannel).GetAwaiter().GetResult();
+
+            try
+            {
+                var bassMixer = (BassAudioMixer)mixer.Mixer;
+                var bassChannel = (IBassAudioChannel)channel;
+
+                // The native channel is only created once the factory runs its pending actions.
+                Assert.That(bassChannel.Handle, Is.Zero);
+
+                // A zero channel handle (transient while devices/channels initialise) must be ignored, not fail.
+                Assert.DoesNotThrow(() => bassMixer.AddChannelToBassMix(bassChannel));
+
+                factory.Update();
+                channel.Update();
+                Assert.That(bassChannel.Handle, Is.Not.Zero);
+                Assert.DoesNotThrow(() => bassMixer.AddChannelToBassMix(bassChannel));
+            }
+            finally
+            {
+                channel.Dispose();
+                channel.Update();
+                factory.Dispose();
+                factory.Update();
+            }
+        }
+
+        [Test]
         public void MixesDecodeStreamWithoutRealtimePlayback()
         {
             bool wasAudioThread = ThreadSafety.IsAudioThread;

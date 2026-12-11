@@ -369,10 +369,12 @@ namespace osu.Framework.Audio.Mixing.Bass
         /// </summary>
         public void AddChannelToBassMix(IBassAudioChannel channel)
         {
-            // TODO: This fails and throws unobserved exceptions in github CI runs on macOS.
-            // Needs further investigation at some point as something is definitely not right.
-            // Debug.Assert(Handle != 0);
-            // Debug.Assert(channel.Handle != 0);
+            // Either handle can be zero transiently while a device is (re)initialising, or while a channel has not
+            // created its native channel yet. BASS calls with a zero handle only fail, so bail out here (as the
+            // other entry points already do) instead of asserting: the channel is (re)added by ChannelPlay() or
+            // createMixer() once both handles exist.
+            if (Handle == 0 || channel.Handle == 0)
+                return;
 
             BassFlags flags = BassFlags.MixerChanBuffer | BassFlags.MixerChanNoRampin;
             if (channel.MixerChannelPaused)
@@ -387,10 +389,10 @@ namespace osu.Framework.Audio.Mixing.Bass
         /// </summary>
         private void removeChannelFromBassMix(IBassAudioChannel channel)
         {
-            // TODO: This fails and throws unobserved exceptions in github CI runs on macOS.
-            // Needs further investigation at some point as something is definitely not right.
-            // Debug.Assert(Handle != 0);
-            // Debug.Assert(channel.Handle != 0);
+            // As in AddChannelToBassMix(): either handle may be zero while devices and channels are being
+            // torn down or recreated, in which case there is nothing in the BASS mix to remove from.
+            if (Handle == 0 || channel.Handle == 0)
+                return;
 
             channel.MixerChannelPaused = BassMix.ChannelHasFlag(channel.Handle, BassFlags.MixerChanPause);
             BassMix.MixerRemoveChannel(channel.Handle);

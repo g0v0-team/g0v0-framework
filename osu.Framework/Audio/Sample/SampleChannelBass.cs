@@ -3,6 +3,7 @@
 
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using ManagedBass;
 using ManagedBass.Mix;
 using osu.Framework.Audio.Mixing.Bass;
@@ -54,7 +55,7 @@ namespace osu.Framework.Audio.Sample
 
             // Keep the channel eligible for an update even if it has never been played.
             Interlocked.Increment(ref pendingSeeks);
-            EnqueueAction(() =>
+            var task = EnqueueAction(() =>
             {
                 try
                 {
@@ -65,6 +66,16 @@ namespace osu.Framework.Audio.Sample
                     Interlocked.Decrement(ref pendingSeeks);
                 }
             });
+
+            if (task == Task.CompletedTask)
+            {
+                // The action was dropped rather than queued (disposal has been requested, but the audio thread has not
+                // run it yet, so IsDisposed is not set): its finally will never run, so balance the counter here and
+                // report the seek as not performed instead of claiming success for a seek that never happened.
+                Interlocked.Decrement(ref pendingSeeks);
+                return false;
+            }
+
             RequestUpdate?.Invoke(this);
             return true;
         }
@@ -184,13 +195,18 @@ namespace osu.Framework.Audio.Sample
             // Bring this channel alive, allowing it to receive updates.
             base.Play();
 
-            EnqueueAction(() =>
+            var task = EnqueueAction(() =>
             {
                 if (playInternal())
                     playing = true;
 
                 enqueuedPlaybackStart = false;
             });
+
+            if (task == Task.CompletedTask && !CanPerformInline)
+                // the action was dropped (disposal requested before the audio thread ran it), so the reset above will
+                // never happen: do not leave Playing pinned true for a playback start that will never occur.
+                enqueuedPlaybackStart = false;
         }
 
         public override void Stop()

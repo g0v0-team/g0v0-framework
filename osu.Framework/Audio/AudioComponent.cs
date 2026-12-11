@@ -1,5 +1,5 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// See the LICENCE-OSU file in the repository root for full licence text.
+﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh> & GooGuTeam. Licensed under the MIT Licence.
+// See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 #nullable disable
 
@@ -23,7 +23,8 @@ namespace osu.Framework.Audio
         /// </summary>
         protected ConcurrentQueue<Task> PendingActions = new ConcurrentQueue<Task>();
 
-        private bool acceptingActions = true;
+        // Read and written from arbitrary threads (EnqueueAction vs Dispose), so it must not be cached by the JIT.
+        private volatile bool acceptingActions = true;
 
         /// <summary>
         /// Whether an audio thread specific action can be performed inline.
