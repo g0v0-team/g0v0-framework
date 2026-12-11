@@ -330,21 +330,23 @@ namespace osu.Framework.Graphics.Video
                 var inactivity = Stopwatch.StartNew();
                 long previousLength = 0;
                 TimeSpan previousCpu = TimeSpan.Zero;
+                string outputPath = muxing ? muxedPath : videoPath;
+
                 while (!process.WaitForExit(1000))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (muxing)
-                    {
-                        // Faststart may rearrange an existing file without increasing its length.
-                        var output = new FileInfo(muxedPath);
-                        long length = output.Exists ? output.Length : 0;
-                        TimeSpan cpu = process.TotalProcessorTime;
-                        if (length != previousLength || cpu != previousCpu)
-                            inactivity.Restart();
 
-                        previousLength = length;
-                        previousCpu = cpu;
-                    }
+                    // Either stage can legitimately run for a long time while making progress (draining the encoder
+                    // after its input closes, or faststart rearranging the muxed file without growing it), so only
+                    // declare a timeout when nothing has moved: no output written and no CPU consumed.
+                    var output = new FileInfo(outputPath);
+                    long length = output.Exists ? output.Length : 0;
+                    TimeSpan cpu = process.TotalProcessorTime;
+                    if (length != previousLength || cpu != previousCpu)
+                        inactivity.Restart();
+
+                    previousLength = length;
+                    previousCpu = cpu;
 
                     if (inactivity.Elapsed >= timeout)
                         throw new TimeoutException($@"FFmpeg timed out during {stage}.");

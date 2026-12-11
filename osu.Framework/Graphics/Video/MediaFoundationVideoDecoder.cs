@@ -94,40 +94,67 @@ namespace osu.Framework.Graphics.Video
 
         public override void StartDecoding()
         {
-            if (decodingTask != null)
-                throw new InvalidOperationException($"Cannot start decoding once already started. Call {nameof(StopDecodingAsync)} first.");
-
-            if (decoder == IntPtr.Zero)
+            // Serialise startup against Dispose()/StopDecodingAsync() under sharedLock, held across open() and the
+            // decoding-task assignment. Otherwise Dispose() can slip in while g0_vdec_open() is still running: it would
+            // observe no decoding task and no decoder, dispose the stream and the callback handle, and startup would then
+            // proceed on a disposed stream with a native decoder nobody ever closes.
+            lock (sharedLock)
             {
-                try
+                if (decodingTask != null)
+                    throw new InvalidOperationException($"Cannot start decoding once already started. Call {nameof(StopDecodingAsync)} first.");
+
+                if (disposeStarted)
                 {
-                    open();
-                }
-                catch (Exception e)
-                {
-                    Logger.Log($"Media Foundation cannot decode this video: {e.Message}");
+                    Logger.Log("Media Foundation cannot decode this video: the decoder is being disposed.");
                     state = DecoderState.Faulted;
                     return;
                 }
-            }
 
-            decodingCancellation = new CancellationTokenSource();
-            var token = decodingCancellation.Token;
-            decodingTask = Task.Factory.StartNew(() => decodingLoop(token), token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                if (decoder == IntPtr.Zero)
+                {
+                    try
+                    {
+                        open();
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.Log($"Media Foundation cannot decode this video: {e.Message}");
+                        state = DecoderState.Faulted;
+                        return;
+                    }
+                }
+
+                decodingCancellation = new CancellationTokenSource();
+                var token = decodingCancellation.Token;
+                decodingTask = Task.Factory.StartNew(() => decodingLoop(token), token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            }
         }
 
         public override Task StopDecodingAsync()
         {
-            if (decodingTask == null)
+            Task? task;
+
+            lock (sharedLock)
+                task = decodingTask;
+
+            if (task == null)
                 return Task.CompletedTask;
 
-            decodingCancellation!.Cancel();
+            var cancellation = decodingCancellation!;
+            cancellation.Cancel();
 
-            return decodingTask.ContinueWith(_ =>
+            return task.ContinueWith(_ =>
             {
-                decodingTask = null;
-                decodingCancellation!.Dispose();
-                decodingCancellation = null;
+                lock (sharedLock)
+                {
+                    if (decodingTask == task)
+                        decodingTask = null;
+
+                    if (decodingCancellation == cancellation)
+                        decodingCancellation = null;
+                }
+
+                cancellation.Dispose();
                 state = DecoderState.Ready;
             });
         }

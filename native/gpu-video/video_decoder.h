@@ -483,23 +483,12 @@ static HRESULT ensure_share_textures(VideoDecoding *d) {
         UINT size[4] = { (UINT)width, (UINT)height, (UINT)chromaWidth, (UINT)chromaHeight };
         s->context->UpdateSubresource(s->constants, 0, nullptr, size, 0, 0);
     }
-    {
-        std::lock_guard<std::mutex> lock(s->gate);
-        for (auto &slot : s->slots) {
-            if (slot.busy && !slot.broken) s->retired.push_back(slot);
-            else slot.free();
-            slot = ShareSlot();
-        }
-        s->generation++;
-        s->next = 0;
-        for (int i = 0; i < share_slot_count; i++) {
-            s->slots[i].generation = s->generation;
-            s->slots[i].index = i;
-        }
-    }
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
     desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
-    for (auto &slot : s->slots) {
+    // Build the new slots locally, outside the gate: writing s->slots here would race with renderer-thread
+    // releases reading slot state under the gate. They are installed under the gate below, once complete.
+    ShareSlot fresh[share_slot_count];
+    for (auto &slot : fresh) {
         IDXGIResource1 *resource = nullptr;
         CHECK(d->device->CreateTexture2D(&desc, nullptr, &slot.texture));
         CHECK(slot.texture->QueryInterface(__uuidof(IDXGIKeyedMutex), (void **)&slot.mutex));
@@ -508,8 +497,23 @@ static HRESULT ensure_share_textures(VideoDecoding *d) {
         release(resource);
     }
     if (FAILED(hr)) {
+        for (auto &slot : fresh) slot.free();
         s->freeTextures();
         return hr;
+    }
+    {
+        std::lock_guard<std::mutex> lock(s->gate);
+        for (auto &slot : s->slots) {
+            if (slot.busy && !slot.broken) s->retired.push_back(slot);
+            else slot.free();
+        }
+        s->generation++;
+        s->next = 0;
+        for (int i = 0; i < share_slot_count; i++) {
+            fresh[i].generation = s->generation;
+            fresh[i].index = i;
+            s->slots[i] = fresh[i];
+        }
     }
     s->sourceWidth = d->frameWidth;
     s->sourceHeight = d->frameHeight;

@@ -138,6 +138,26 @@ namespace osu.Framework.Graphics.Veldrid
                 }
             });
             await ready.Task.ConfigureAwait(false);
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                // Cancelled after the draw thread already reported ready: the TrySetCanceled registration above is now a
+                // no-op, so unwind the prepared session here instead of starting an encoding thread nobody will stop.
+                // Mirrors the teardown at the end of run(): frames the pump captured in the meantime must be returned too.
+                host.DrawThread.Scheduler.Add(() =>
+                {
+                    recording.session.FrameAvailable -= recording.pump;
+                    recording.frames.CompleteAdding();
+                    while (recording.frames.TryTake(out var pending))
+                        pending.Dispose();
+                    while (recording.returned.TryDequeue(out var pending))
+                        pending.Dispose();
+                    recording.session.Dispose();
+                    recording.frames.Dispose();
+                });
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             new Thread(recording.run) { IsBackground = true, Name = "Video encoding" }.Start();
             return recording;
         }
