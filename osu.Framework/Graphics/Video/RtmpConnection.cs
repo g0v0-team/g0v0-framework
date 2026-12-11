@@ -247,22 +247,12 @@ namespace osu.Framework.Graphics.Video
 
                     if (chunk.Extended)
                     {
-                        byte[] extended = new byte[4];
-                        await readAsync(extended, token).ConfigureAwait(false);
-                        time = BinaryPrimitives.ReadUInt32BigEndian(extended);
+                        // The extended timestamp value itself is not surfaced; it only needs to be consumed.
+                        await readAsync(new byte[4], token).ConfigureAwait(false);
                     }
 
-                    if (format == 0)
-                    {
-                        chunk.Time = time;
-                        chunk.Delta = time;
-                    }
-                    else
-                    {
-                        chunk.Delta = time;
-                        chunk.Time += time;
-                    }
-
+                    // Incoming timestamps are not surfaced anywhere (only control/command messages are consumed),
+                    // so no per-chunk timestamp state is maintained beyond detecting the extended form above.
                     if (format <= 1)
                     {
                         chunk.Length = (int)readUInt24(header, 3);
@@ -273,8 +263,6 @@ namespace osu.Framework.Graphics.Video
                 {
                     if (chunk.Extended)
                         await readAsync(header.AsMemory(0, 4), token).ConfigureAwait(false);
-                    if (!continuation)
-                        chunk.Time += chunk.Delta;
                 }
 
                 if (!continuation)
@@ -493,8 +481,6 @@ namespace osu.Framework.Graphics.Video
 
         private sealed class ChunkState
         {
-            public uint Time;
-            public uint Delta;
             public bool Extended;
             public byte Type;
             public int Length;
