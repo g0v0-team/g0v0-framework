@@ -343,6 +343,59 @@ namespace osu.Framework.Tests.Visual.Drawables
             });
         }
 
+        [Test]
+        public void TestAsyncFailureWithThrowingPlaceholderFactoryStillCompletes()
+        {
+            AddStep("register throwing placeholder factory", () => LoadErrorHandling.PlaceholderFactory = (_, _) => throw new IntentionalLoadException());
+
+            DelayedLoadWrapper wrapper = null;
+
+            AddStep("create delayed load wrapper", () => Child = new Container
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                AutoSizeAxes = Axes.Both,
+                Child = wrapper = new DelayedLoadWrapper(new FailingBox(), 0)
+                {
+                    Size = failed_size,
+                },
+            });
+
+            // reaching this step at all proves the factory exception did not escape onto a scheduler and kill the scene.
+            AddUntilStep("wrapper reports the load as completed", () => wrapper.DelayedLoadCompleted);
+
+            AddAssert("wrapper still shows something in place of the failed component", () => wrapper.InternalChildren.Count == 1);
+        }
+
+        [Test]
+        public void TestPlaceholderInheritsPositionAndMargin()
+        {
+            Container row = null;
+            var margin = new MarginPadding { Top = 5, Left = 10, Bottom = 15, Right = 20 };
+            var position = new Vector2(30, 40);
+
+            AddStep("create row", () => Child = row = new Container
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                Size = new Vector2(400, 300),
+                Child = new FailingBox
+                {
+                    Size = failed_size,
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Position = position,
+                    Margin = margin,
+                },
+            });
+
+            AddAssert("placeholder inherits position and margin", () =>
+            {
+                LoadErrorPlaceholder placeholder = placeholderIn(row);
+                return placeholder.Position == position && placeholder.Margin.Equals(margin);
+            });
+        }
+
         private static LoadErrorPlaceholder placeholderIn(Drawable target) => target.ChildrenOfType<LoadErrorPlaceholder>().Single();
 
         /// <summary>

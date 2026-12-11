@@ -8,7 +8,9 @@ using System.Threading;
 using JetBrains.Annotations;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.PolygonExtensions;
+using osu.Framework.Extensions.TypeExtensions;
 using osu.Framework.Layout;
+using osu.Framework.Logging;
 using osu.Framework.Threading;
 
 namespace osu.Framework.Graphics.Containers
@@ -145,7 +147,22 @@ namespace osu.Framework.Graphics.Containers
 
             // the failed content has already been disposed, and is shown as a placeholder instead.
             ContentLoadFailed = true;
-            EndDelayedLoad(CreateMarkedLoadErrorPlaceholder(failed, exception));
+
+            Drawable placeholder;
+
+            try
+            {
+                placeholder = CreateMarkedLoadErrorPlaceholder(failed, exception);
+            }
+            catch (Exception e)
+            {
+                // a placeholder factory which throws must not escape onto the scheduler (taking the update thread down with it),
+                // nor leave this wrapper half-loaded: complete the load with an empty placeholder instead.
+                Logger.Error(e, $"Failed to create a load error placeholder for a {failed.GetType().ReadableName()} in {GetType().ReadableName()}.");
+                placeholder = null;
+            }
+
+            EndDelayedLoad(placeholder ?? new Container());
         }
 
         /// <summary>

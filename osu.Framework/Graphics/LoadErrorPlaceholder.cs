@@ -15,9 +15,9 @@ namespace osu.Framework.Graphics
     /// A drawable which is used in place of a component which threw an exception while loading, when <see cref="LoadErrorHandling"/> is enabled.
     /// </summary>
     /// <remarks>
-    /// This only ever appears in debug builds (or when <see cref="LoadErrorHandling"/> is explicitly enabled), and is intended to make a
-    /// failing component immediately visible without taking the rest of the game down with it. The full exception is always logged
-    /// when this placeholder is created.
+    /// This only ever appears when <see cref="LoadErrorHandling"/> is enabled (by default outside test runs, see the
+    /// <c>LoadErrorPlaceholders</c> framework setting), and is intended to make a failing component immediately visible without
+    /// taking the rest of the game down with it. The full exception is always logged when this placeholder is created.
     /// </remarks>
     public partial class LoadErrorPlaceholder : CompositeDrawable
     {

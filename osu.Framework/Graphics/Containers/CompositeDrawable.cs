@@ -499,6 +499,8 @@ namespace osu.Framework.Graphics.Containers
             public Anchor Anchor;
             public Vector2 RelativeAnchorPosition;
             public Anchor Origin;
+            public Vector2 Position;
+            public MarginPadding Margin;
 
             /// <summary>
             /// A configuration which is safe to apply even when reading the child's own configuration failed.
@@ -523,6 +525,8 @@ namespace osu.Framework.Graphics.Containers
                 slot.Anchor = child.Anchor;
                 slot.RelativeAnchorPosition = child.RelativeAnchorPosition;
                 slot.Origin = child.Origin;
+                slot.Position = child.Position;
+                slot.Margin = child.Margin;
                 slot.RelativeSizeAxes = child.RelativeSizeAxes;
                 slot.AutoSizeAxes = (child as CompositeDrawable)?.AutoSizeAxes ?? Axes.None;
 
@@ -557,6 +561,11 @@ namespace osu.Framework.Graphics.Containers
                     placeholder.RelativeAnchorPosition = slot.RelativeAnchorPosition;
                 else
                     placeholder.Anchor = slot.Anchor;
+
+                // position and margin are part of the slot too (e.g. an anchored child offset from its anchor, or a margined child in a
+                // flowing layout); without them the placeholder would appear offset from where the failure actually occurred.
+                placeholder.Position = slot.Position;
+                placeholder.Margin = slot.Margin;
 
                 // sizing itself is only available to a composite, so a slot which relies on it cannot be reproduced by any other placeholder.
                 Axes autoSizeAxes = placeholder is CompositeDrawable ? slot.AutoSizeAxes : Axes.None;
@@ -1358,7 +1367,7 @@ namespace osu.Framework.Graphics.Containers
             {
                 child.UpdateSubTree();
             }
-            catch (Exception e) when (LoadErrorHandling.Enabled && child.LoadCompleteFailed)
+            catch (Exception e) when (LoadErrorHandling.Enabled && child.LoadCompleteFailed && !isCancellation(e))
             {
                 isolateFailedChild(child, singular(e));
 

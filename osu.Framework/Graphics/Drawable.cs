@@ -518,6 +518,10 @@ namespace osu.Framework.Graphics
 
             if (loadState == LoadState.Ready)
                 loadComplete();
+            else
+                // a load-complete failure from a previous pass (which was not isolated at the time, e.g. because load error
+                // handling was disabled then) must not mislabel a failure of this pass's regular update as a load failure.
+                LoadCompleteFailed = false;
 
             Debug.Assert(loadState == LoadState.Loaded);
 

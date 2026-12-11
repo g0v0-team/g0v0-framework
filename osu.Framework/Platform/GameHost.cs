@@ -1327,6 +1327,8 @@ namespace osu.Framework.Platform
 
         private Bindable<WindowMode> windowMode;
 
+        private Bindable<bool> loadErrorPlaceholders;
+
         private Bindable<ExecutionMode> executionMode;
 
         private Bindable<string> threadLocale;
@@ -1404,7 +1406,10 @@ namespace osu.Framework.Platform
             // accounts for this, so tests remain unaffected even without this guard.
             if (!DebugUtils.IsNUnitRunning)
             {
-                LoadErrorHandling.Enabled = Config.Get<bool>(FrameworkSetting.LoadErrorPlaceholders);
+                loadErrorPlaceholders = Config.GetBindable<bool>(FrameworkSetting.LoadErrorPlaceholders);
+
+                LoadErrorHandling.Enabled = loadErrorPlaceholders.Value;
+                loadErrorPlaceholders.BindValueChanged(placeholders => LoadErrorHandling.Enabled = placeholders.NewValue);
             }
 
             bypassFrontToBackPass = DebugConfig.GetBindable<bool>(DebugSetting.BypassFrontToBackPass);

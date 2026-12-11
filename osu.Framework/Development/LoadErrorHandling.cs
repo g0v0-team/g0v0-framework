@@ -16,9 +16,11 @@ namespace osu.Framework.Development
         /// Whether a <see cref="Drawable"/> which throws while loading should be isolated and replaced with a placeholder drawable.
         /// </summary>
         /// <remarks>
-        /// Defaults to <see cref="DebugUtils.IsDebugBuild"/> on non-test runs. Note that tests which intend to verify the
-        /// placeholder behavior have to enable this explicitly, while tests which intend to verify that a load failure is
-        /// reported have to leave it disabled (the default).
+        /// The initial value is <see cref="DebugUtils.IsDebugBuild"/> on non-test runs, but a <see cref="Platform.GameHost"/>
+        /// overwrites it from the <c>LoadErrorPlaceholders</c> framework setting (which defaults to enabled outside test runs)
+        /// and keeps it in sync with that setting. Note that tests which intend to verify the placeholder behavior have to
+        /// enable this explicitly, while tests which intend to verify that a load failure is reported have to leave it
+        /// disabled (the default under a test harness).
         /// </remarks>
         public static bool Enabled
         {
