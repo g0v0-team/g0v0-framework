@@ -4,8 +4,10 @@
 #nullable disable
 
 using System;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -16,7 +18,6 @@ using osu.Framework.Extensions.ExceptionExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using osuTK;
@@ -72,43 +73,39 @@ namespace osu.Framework.Tests.Exceptions
         [Test]
         public void TestUnobservedException()
         {
-            Exception loggedException = null;
-
-            Logger.NewEntry += newLogEntry;
+            var expected = new InvalidOperationException();
+            var timeout = TimeSpan.FromSeconds(10);
+            var elapsed = new Stopwatch();
+            Task collection = null;
 
             try
             {
-                var exception = Assert.Throws<AggregateException>(() =>
+                var thrown = Assert.Throws<InvalidOperationException>(() => runGameWithLogic(_ =>
                 {
-                    Task.Factory.StartNew(() =>
+                    elapsed.Start();
+
+                    // Finalizers can wait for the host to rethrow the exception on its input thread.
+                    // Keep collection and the finalizer wait off the host threads so it can do that.
+                    collection = Task.Factory.StartNew(() =>
                     {
-                        runGameWithLogic(g =>
-                        {
-                            g.Scheduler.Add(() => Task.Run(() => throw new InvalidOperationException()));
-                            g.Scheduler.AddDelayed(collect, 1, true);
+                        abandonFaultedTask(expected);
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                }, _ => elapsed.Elapsed >= timeout), "Game execution was not aborted by the unobserved exception.");
 
-                            if (loggedException != null)
-                                throw loggedException;
-                        });
-                    }, TaskCreationOptions.LongRunning).Wait(TimeSpan.FromSeconds(10));
-
-                    Assert.Fail("Game execution was not aborted");
-                });
-
-                Assert.True(exception?.AsSingular() is InvalidOperationException);
+                Assert.That(thrown, Is.SameAs(expected));
             }
             finally
             {
-                Logger.NewEntry -= newLogEntry;
+                if (collection != null)
+                    Assert.That(collection.Wait(timeout), Is.True, "The finalizer wait did not complete after the host exited.");
             }
-
-            void newLogEntry(LogEntry entry) => loggedException = entry.Exception;
         }
 
-        private static void collect()
-        {
-            GC.Collect();
-        }
+        // Do not let the JIT keep the task alive on the collector's stack.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void abandonFaultedTask(Exception exception) => _ = Task.FromException(exception);
 
         [Test]
         public void TestSingleAsyncAdd()
