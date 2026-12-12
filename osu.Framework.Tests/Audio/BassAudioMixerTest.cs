@@ -137,19 +137,9 @@ namespace osu.Framework.Tests.Audio
 
             Assert.That(!track.IsRunning);
 
-            bass.RunOnAudioThread(() =>
-            {
-                track.Seek(track.Length - 1000);
-                track.Start();
-            });
+            playTrackToEnd();
 
-            bass.Update();
-
-            Assert.That(() =>
-            {
-                bass.Update();
-                return !track.IsRunning;
-            }, Is.True.After(3000));
+            Assert.That(track.IsRunning, Is.False);
         }
 
         [Test]
@@ -227,44 +217,53 @@ namespace osu.Framework.Tests.Audio
         [Test]
         public void TestChannelDoesNotPlayIfReachedEndAndSeekedBackwards()
         {
-            bass.RunOnAudioThread(() =>
-            {
-                track.Seek(track.Length - 1);
-                track.Start();
-            });
-
-            // Wait deterministically for the end of the track to be reached,
-            // rather than assuming a fixed sleep is enough for the audio thread to get there.
-            AudioTestHelper.WaitUntil(() => track.HasCompleted && bass.Mixer.ChannelIsActive(track) != PlaybackState.Playing, () => bass.Update());
-
-            Assert.That(bass.Mixer.ChannelIsActive(track), Is.Not.EqualTo(PlaybackState.Playing));
+            var mixer = playTrackToEnd();
 
             bass.RunOnAudioThread(() => track.SeekAsync(0).WaitSafely());
             bass.Update();
 
-            Assert.That(bass.Mixer.ChannelIsActive(track), Is.Not.EqualTo(PlaybackState.Playing));
+            Assert.That(mixer.ChannelIsActive(track), Is.Not.EqualTo(PlaybackState.Playing));
         }
 
         [Test]
         public void TestChannelDoesNotPlayIfReachedEndAndMovedMixers()
         {
-            bass.RunOnAudioThread(() =>
-            {
-                track.Seek(track.Length - 1);
-                track.Start();
-            });
-
-            // Wait deterministically for the end of the track to be reached,
-            // rather than assuming a fixed sleep is enough for the audio thread to get there.
-            AudioTestHelper.WaitUntil(() => track.HasCompleted && bass.Mixer.ChannelIsActive(track) != PlaybackState.Playing, () => bass.Update());
-
-            Assert.That(bass.Mixer.ChannelIsActive(track), Is.Not.EqualTo(PlaybackState.Playing));
+            playTrackToEnd();
 
             var secondMixer = bass.CreateMixer();
             secondMixer.Add(track);
             bass.Update();
 
+            Assert.That(BassMix.ChannelGetMixer(getHandle()), Is.EqualTo(secondMixer.Handle));
             Assert.That(secondMixer.ChannelIsActive(track), Is.Not.EqualTo(PlaybackState.Playing));
+        }
+
+        private BassAudioMixer playTrackToEnd()
+        {
+            var mixer = bass.CreateMixer(offline: true);
+            mixer.Add(track);
+            bass.Update();
+
+            Assert.That(BassMix.ChannelGetMixer(getHandle()), Is.EqualTo(mixer.Handle));
+
+            // Pull PCM ourselves rather than relying on the no-sound device's playback clock.
+            bass.RunOnAudioThread(() =>
+            {
+                Assert.That(track.IsLoaded, Is.True);
+                Assert.That(track.Seek(Math.Max(0, track.Length - 500)), Is.True);
+                track.Start();
+
+                float[] output = new float[960];
+                int bytes = output.Length * sizeof(float);
+                for (int i = 0; i < 200 && !track.HasCompleted; i++)
+                    Assert.That(Bass.ChannelGetData(mixer.Handle, output, bytes | (int)DataFlags.Float), Is.EqualTo(bytes));
+            });
+
+            bass.Update();
+            Assert.That(track.HasCompleted, Is.True);
+            Assert.That(mixer.ChannelIsActive(track), Is.Not.EqualTo(PlaybackState.Playing));
+
+            return mixer;
         }
 
         private int getHandle() => ((IBassAudioChannel)track).Handle;

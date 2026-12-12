@@ -76,14 +76,26 @@ namespace osu.Framework.Tests.Visual.Containers
             AddAssert("box 2 count > 0", () => boxes[2].Count > 0);
             AddAssert("box 3 count is less than box 2 count", () => boxes[3].Count < boxes[2].Count);
 
-            // ensure cached with only translation is never updating children.
-            AddAssert("box 5 count is 1", () => boxes[1].Count == 1);
+            // Change one property at a time. Comparing redraw totals from independently animated boxes
+            // also measures whether each frame advanced the animation, which is not a cache invariant.
+            AddStep("translate stationary cached box", () => boxes[1].Child.X = 16);
+            AddAssert("translation does not redraw the cached box", () => boxes[1].Count == 1);
 
-            // ensure a parent scaling is invalidating cache.
-            AddAssert("box 5 count is less than box 6 count", () => boxes[5].Count < boxes[6].Count);
+            int countBeforeParentChange = 0;
 
-            // ensure we don't break on colour invalidations (due to blanket invalidation logic in Drawable.Invalidate).
-            AddAssert("box 7 count equals box 8 count", () => boxes[7].Count == boxes[8].Count);
+            AddStep("fade parent of stationary cached box", () =>
+            {
+                countBeforeParentChange = boxes[1].Count;
+                boxes[1].Alpha = 0.5f;
+            });
+            AddAssert("parent alpha does not redraw the cached box", () => boxes[1].Count == countBeforeParentChange);
+
+            AddStep("scale parent of stationary cached box", () =>
+            {
+                countBeforeParentChange = boxes[1].Count;
+                boxes[1].Scale = new Vector2(1.2f);
+            });
+            AddUntilStep("parent scale redraws the cached box", () => boxes[1].Count > countBeforeParentChange);
 
             AddAssert("box 10 count is 1", () => boxes[10].Count == 1);
         }
@@ -106,9 +118,7 @@ namespace osu.Framework.Tests.Visual.Containers
             protected override void LoadComplete()
             {
                 base.LoadComplete();
-                // the scale only ever grows within a loop (and then resets), as cached boxes are compared against uncached boxes which redraw
-                // every frame. scaling back down instead would let two frames on either side of the turnaround (e.g. as the clock falls back
-                // to real time in multi-threaded test runs) land on the same scale, and the cached box would rightly skip a redraw.
+                // Use a sawtooth scale to demonstrate repeated framebuffer invalidation.
                 if (scaling) this.ScaleTo(1).ScaleTo(1.2f, 1000).Loop();
                 if (fading) this.FadeTo(0.5f, 1000).Then().FadeTo(1, 1000).Loop();
             }

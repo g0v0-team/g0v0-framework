@@ -57,9 +57,9 @@ namespace osu.Framework.Tests.Audio
                 allComponents.AddItem(c);
         }
 
-        internal BassAudioMixer CreateMixer()
+        internal BassAudioMixer CreateMixer(bool offline = false)
         {
-            var mixer = new BassAudioMixer(null, Mixer, "Test mixer");
+            var mixer = new BassAudioMixer(null, Mixer, "Test mixer", offline);
             mixerComponents.AddItem(mixer);
             return mixer;
         }
