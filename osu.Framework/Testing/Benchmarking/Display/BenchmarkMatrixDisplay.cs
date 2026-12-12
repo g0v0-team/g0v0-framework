@@ -377,7 +377,7 @@ namespace osu.Framework.Testing.Benchmarking.Display
                 result = newRunner.Result;
                 selectedCase = selectedConfiguration = null;
                 showResult();
-            }));
+            }), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Current);
         }
 
         private void setRunning(bool running)
@@ -437,7 +437,7 @@ namespace osu.Framework.Testing.Benchmarking.Display
                 ColumnDimensions = columnDimensions,
                 Content = new[]
                 {
-                    new Drawable[] { columnHeader("Case", "median frame time; change from baseline", false) }
+                    new[] { columnHeader("Case", "median frame time; change from baseline", false) }
                         .Concat(shown.Configurations.SelectMany(c => new[]
                         {
                             Empty(),

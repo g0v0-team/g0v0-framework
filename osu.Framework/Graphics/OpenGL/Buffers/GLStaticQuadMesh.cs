@@ -21,6 +21,7 @@ namespace osu.Framework.Graphics.OpenGL.Buffers
             : base(renderer, vertices.Length)
         {
             this.renderer = renderer;
+
             try
             {
                 for (int start = 0; start < vertices.Length; start += CHUNK_VERTICES)
@@ -31,6 +32,7 @@ namespace osu.Framework.Graphics.OpenGL.Buffers
                     int ebo = GL.GenBuffer();
                     int bytes = checked(count * GLVertexUtils<T>.STRIDE);
                     ushort[] indices = new ushort[count / 4 * 6];
+
                     for (int v = 0, i = 0; v < count; v += 4, i += 6)
                     {
                         indices[i] = (ushort)v;
@@ -68,6 +70,7 @@ namespace osu.Framework.Graphics.OpenGL.Buffers
         protected override void DisposeResources()
         {
             foreach (var chunk in chunks)
+            {
                 renderer.ScheduleDisposal(static state =>
                 {
                     // Deleting a bound VAO must also invalidate the renderer's cached binding.
@@ -77,6 +80,7 @@ namespace osu.Framework.Graphics.OpenGL.Buffers
                     GL.DeleteBuffer(state.Chunk.Ebo);
                     state.Chunk.Lease.Dispose();
                 }, (Renderer: renderer, Chunk: chunk));
+            }
         }
     }
 }

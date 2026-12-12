@@ -26,6 +26,7 @@ namespace osu.Framework.Graphics.Veldrid.Buffers
             : base(renderer, vertices.Length)
         {
             this.renderer = (IVeldridRenderer)renderer;
+
             try
             {
                 for (int start = 0; start < vertices.Length; start += CHUNK_VERTICES)
@@ -83,11 +84,14 @@ namespace osu.Framework.Graphics.Veldrid.Buffers
         {
             // Retain the immutable handles until queued commands and deferred events have finished using them.
             foreach (var chunk in chunks)
+            {
                 renderer.ScheduleDisposal(static c =>
                 {
                     c.Buffer.Dispose();
                     c.Lease.Dispose();
                 }, chunk);
+            }
+
             indexBuffer?.Dispose();
         }
     }

@@ -75,6 +75,7 @@ namespace osu.Framework.Graphics.Veldrid
                     };
 
                     waitActive = frameLatencyWaitProperty?.GetValue(swapchain) as bool?;
+
                     // GetMaximumFrameLatency is only valid for waitable swapchains.
                     // D3D11 exclusive ownership uses a non-waitable swapchain.
                     if ((description.Flags & SwapChainFlags.FrameLatencyWaitableObject) != 0)
@@ -98,9 +99,11 @@ namespace osu.Framework.Graphics.Veldrid
                         try
                         {
                             using var media = nativeSwapchain.QueryInterfaceOrNull<IDXGISwapChainMedia>();
+
                             if (media != null)
                             {
                                 var statistics = media.FrameStatisticsMedia;
+
                                 if (statistics.PresentCount != 0)
                                 {
                                     // DXGI_FRAME_PRESENTATION_MODE: Composed = 0, Overlay = 1, None = 2.

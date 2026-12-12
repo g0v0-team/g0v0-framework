@@ -31,6 +31,7 @@ namespace osu.Framework.Graphics.OpenGL.Textures
         /// Creates an empty (allocation-only) upload matching this texture's format, e.g. for single-channel framebuffers.
         /// </summary>
         internal ITextureUpload CreateEmptyUpload() => new TextureUpload(pixelFormat);
+
         private readonly Queue<ITextureUpload> uploadQueue = new Queue<ITextureUpload>();
 
         // Published under the queue lock so empty checks never read Queue.Count without synchronisation.
@@ -133,7 +134,8 @@ namespace osu.Framework.Graphics.OpenGL.Textures
         /// <param name="manualMipmaps">Whether manual mipmaps will be uploaded to the texture. If false, the texture will compute mipmaps automatically.</param>
         /// <param name="filteringMode">The filtering mode.</param>
         /// <param name="initialisationColour">The colour to initialise texture levels with (in the case of sub region initial uploads). If null, no initialisation is provided out-of-the-box.</param>
-        public GLTexture(GLRenderer renderer, int width, int height, TexturePixelFormat textureFormat = TexturePixelFormat.R8G8B8A8Float, bool manualMipmaps = false, TextureFilteringMode filteringMode = TextureFilteringMode.Linear, Color4? initialisationColour = null)
+        public GLTexture(GLRenderer renderer, int width, int height, TexturePixelFormat textureFormat = TexturePixelFormat.R8G8B8A8Float, bool manualMipmaps = false,
+                         TextureFilteringMode filteringMode = TextureFilteringMode.Linear, Color4? initialisationColour = null)
         {
             Renderer = renderer;
             Width = width;
@@ -332,6 +334,7 @@ namespace osu.Framework.Graphics.OpenGL.Textures
                             throw new InvalidOperationException($"Texture upload format {effectiveUpload.Format} does not match texture format {pixelFormat}.");
 
                         int previousAlignment = 4;
+
                         if (pixelFormat == TexturePixelFormat.R8Float)
                         {
                             GL.GetInteger(GetPName.UnpackAlignment, out previousAlignment);

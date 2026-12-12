@@ -8,7 +8,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
-using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Logging;
@@ -188,14 +187,22 @@ namespace osu.Framework.IO.Stores
                         textureName = multiResolution.GetTextureName(character, tier);
                     }
 
-                    return namespacedGlyphCache[key] = new TexturedCharacterGlyph(store.Get(character).AsNonNull(), Get(textureName), 1 / ScaleAdjust,
-                        textureScale);
+                    var metrics = store.Get(character);
+                    if (metrics == null)
+                        continue;
+
+                    var texture = Get(textureName);
+                    if (texture == null)
+                        continue;
+
+                    return namespacedGlyphCache[key] = new TexturedCharacterGlyph(metrics, texture, 1 / ScaleAdjust, textureScale);
                 }
             }
 
             foreach (var store in nestedFontStores)
             {
                 var glyph = store.GetForSize(fontName, character, fontSize);
+
                 if (glyph != null)
                 {
                     nestedGlyphOwners[(fontName, character)] = store;

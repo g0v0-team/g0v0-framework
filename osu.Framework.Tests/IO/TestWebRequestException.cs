@@ -113,7 +113,8 @@ namespace osu.Framework.Tests.IO
             Exception? failedException = null;
             request.Failed += e => failedException = e;
 
-            Assert.ThrowsAsync<InvalidOperationException>(() => request.PerformAsync(cancellation.Token));
+            var token = cancellation.Token;
+            Assert.ThrowsAsync<InvalidOperationException>(() => request.PerformAsync(token));
             Assert.IsInstanceOf<InvalidOperationException>(failedException);
         }
 

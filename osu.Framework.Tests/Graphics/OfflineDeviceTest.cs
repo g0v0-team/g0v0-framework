@@ -20,6 +20,7 @@ namespace osu.Framework.Tests.Graphics
             bool previous = ThreadSafety.IsDrawThread;
             ThreadSafety.IsDrawThread = true;
             var renderer = new VeldridRenderer();
+
             try
             {
                 renderer.InitialiseOffline(640, 360);

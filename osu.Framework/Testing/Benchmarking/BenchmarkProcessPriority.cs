@@ -43,7 +43,7 @@ namespace osu.Framework.Testing.Benchmarking
                 StateMask = 0,
             };
 
-            if (!SetProcessInformation(GetCurrentProcess(), process_power_throttling, ref state, Marshal.SizeOf<PowerThrottlingState>()))
+            if (!setProcessInformation(GetCurrentProcess(), process_power_throttling, ref state, Marshal.SizeOf<PowerThrottlingState>()))
                 Logger.Log($"Power throttling could not be turned off for the benchmark (error {Marshal.GetLastPInvokeError()}).");
 
             useFastestCores();
@@ -51,7 +51,7 @@ namespace osu.Framework.Testing.Benchmarking
 
         private static unsafe void useFastestCores()
         {
-            GetSystemCpuSetInformation(null, 0, out uint length, GetCurrentProcess(), 0);
+            getSystemCpuSetInformation(null, 0, out uint length, GetCurrentProcess(), 0);
 
             if (length == 0)
                 return;
@@ -61,7 +61,7 @@ namespace osu.Framework.Testing.Benchmarking
 
             fixed (byte* data = buffer)
             {
-                if (!GetSystemCpuSetInformation(data, length, out length, GetCurrentProcess(), 0))
+                if (!getSystemCpuSetInformation(data, length, out length, GetCurrentProcess(), 0))
                     return;
 
                 // SYSTEM_CPU_SET_INFORMATION: Size, Type, then for CPU sets Id at 8 and EfficiencyClass at 18.
@@ -92,17 +92,17 @@ namespace osu.Framework.Testing.Benchmarking
 
             fixed (uint* idData = ids)
             {
-                if (!SetProcessDefaultCpuSets(GetCurrentProcess(), idData, (uint)ids.Length)
-                    || !SetThreadSelectedCpuSets(GetCurrentThread(), idData, (uint)ids.Length))
+                if (!setProcessDefaultCpuSets(GetCurrentProcess(), idData, (uint)ids.Length)
+                    || !setThreadSelectedCpuSets(GetCurrentThread(), idData, (uint)ids.Length))
                     Logger.Log($"The benchmark could not be kept to the fastest cores (error {Marshal.GetLastPInvokeError()}).");
                 else
                     Logger.Log($"The benchmark runs on the {ids.Length} fastest of {sets.Count} logical processors.");
             }
         }
 
-        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [LibraryImport("kernel32.dll", SetLastError = true, EntryPoint = "SetProcessInformation")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool SetProcessInformation(IntPtr process, int informationClass, ref PowerThrottlingState information, int size);
+        private static partial bool setProcessInformation(IntPtr process, int informationClass, ref PowerThrottlingState information, int size);
 
         [LibraryImport("kernel32.dll")]
         private static partial IntPtr GetCurrentProcess();
@@ -110,17 +110,17 @@ namespace osu.Framework.Testing.Benchmarking
         [LibraryImport("kernel32.dll")]
         private static partial IntPtr GetCurrentThread();
 
-        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [LibraryImport("kernel32.dll", SetLastError = true, EntryPoint = "GetSystemCpuSetInformation")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static unsafe partial bool GetSystemCpuSetInformation(byte* information, uint bufferLength, out uint returnedLength, IntPtr process, uint flags);
+        private static unsafe partial bool getSystemCpuSetInformation(byte* information, uint bufferLength, out uint returnedLength, IntPtr process, uint flags);
 
-        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [LibraryImport("kernel32.dll", SetLastError = true, EntryPoint = "SetProcessDefaultCpuSets")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static unsafe partial bool SetProcessDefaultCpuSets(IntPtr process, uint* cpuSetIds, uint cpuSetIdCount);
+        private static unsafe partial bool setProcessDefaultCpuSets(IntPtr process, uint* cpuSetIds, uint cpuSetIdCount);
 
-        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [LibraryImport("kernel32.dll", SetLastError = true, EntryPoint = "SetThreadSelectedCpuSets")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static unsafe partial bool SetThreadSelectedCpuSets(IntPtr thread, uint* cpuSetIds, uint cpuSetIdCount);
+        private static unsafe partial bool setThreadSelectedCpuSets(IntPtr thread, uint* cpuSetIds, uint cpuSetIdCount);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct PowerThrottlingState

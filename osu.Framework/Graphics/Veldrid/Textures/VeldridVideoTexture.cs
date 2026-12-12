@@ -12,7 +12,7 @@ using Veldrid;
 
 namespace osu.Framework.Graphics.Veldrid.Textures
 {
-    internal unsafe class VeldridVideoTexture : VeldridTexture
+    internal class VeldridVideoTexture : VeldridTexture
     {
         private VeldridTextureResources[]? resourceList;
 

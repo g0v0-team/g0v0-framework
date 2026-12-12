@@ -20,7 +20,6 @@ namespace osu.Framework.Benchmarks
 
         public override void SetUp()
         {
-
             baseResources = new NamespacedResourceStore<byte[]>(new DllResourceStore(@"osu.Framework.dll"), @"Resources");
             sharedTemp = new TemporaryNativeStorage("fontstore-test-" + Guid.NewGuid());
         }
@@ -70,7 +69,6 @@ namespace osu.Framework.Benchmarks
         [Benchmark]
         public void BenchmarkTimedExpiry()
         {
-
             using (var store = new TimedExpiryGlyphStore(baseResources, font_name))
                 runFor(store);
         }

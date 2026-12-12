@@ -241,11 +241,11 @@ namespace osu.Framework.Graphics.Rendering
             {
                 TextureRect = new Vector4(textureRect.Left, textureRect.Top, textureRect.Right, textureRect.Bottom),
                 BlendRange = blendRange,
+                Position = quad.BottomLeft,
+                TexturePosition = new Vector2(textureCoords.Left, textureCoords.Bottom),
+                Colour = colour.BottomLeft.SRGB,
             };
 
-            vertex.Position = quad.BottomLeft;
-            vertex.TexturePosition = new Vector2(textureCoords.Left, textureCoords.Bottom);
-            vertex.Colour = colour.BottomLeft.SRGB;
             vertices[0] = vertex;
 
             vertex.Position = quad.BottomRight;

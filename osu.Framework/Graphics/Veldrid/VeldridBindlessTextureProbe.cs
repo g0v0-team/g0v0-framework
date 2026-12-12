@@ -31,6 +31,7 @@ namespace osu.Framework.Graphics.Veldrid
                 return;
 
             string identity = $"{device.BackendType}|{device.VendorName}|{device.DeviceName}";
+
             switch (device.BackendType)
             {
                 case GraphicsBackend.Vulkan:
@@ -78,11 +79,13 @@ namespace osu.Framework.Graphics.Veldrid
             IntPtr address;
             fixed (byte* name = "vkGetPhysicalDeviceFeatures2\0"u8)
                 address = VulkanNative.vkGetInstanceProcAddr(info.Instance, name);
+
             if (address == IntPtr.Zero)
             {
                 fixed (byte* name = "vkGetPhysicalDeviceFeatures2KHR\0"u8)
                     address = VulkanNative.vkGetInstanceProcAddr(info.Instance, name);
             }
+
             if (address == IntPtr.Zero)
                 return new BindlessTextureProbeResult(BindlessTextureProbeStatus.Unknown, "Descriptor indexing advertised but Features2 query is unavailable on this instance.");
 
@@ -98,7 +101,8 @@ namespace osu.Framework.Graphics.Veldrid
             bool runtimeArray = indexing.Flags[19] != 0;
             bool required = nonUniform && runtimeArray;
             return new BindlessTextureProbeResult(required ? BindlessTextureProbeStatus.FeaturesReported : BindlessTextureProbeStatus.Unsupported,
-                $"Descriptor indexing: sampledImageNonUniform={nonUniform}, runtimeArray={runtimeArray}, updateAfterBind={updateAfterBind}, partiallyBound={partiallyBound}, variableCount={variableCount}. " +
+                $"Descriptor indexing: sampledImageNonUniform={nonUniform}, runtimeArray={runtimeArray}, updateAfterBind={updateAfterBind}, partiallyBound={partiallyBound}, variableCount={variableCount}. "
+                +
                 $"LogicalDeviceEnabled={info.TextureDescriptorIndexingEnabled}, sampledArrayLimit={info.SampledTextureArrayLimit}. " +
                 "Fixed, fully populated texture arrays are implemented in Veldrid. Framework batching and indexed shaders are not connected; bindless rendering remains disabled.");
         }

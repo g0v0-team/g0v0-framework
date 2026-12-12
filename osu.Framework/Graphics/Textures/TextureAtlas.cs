@@ -58,9 +58,8 @@ namespace osu.Framework.Graphics.Textures
 
         private readonly bool manualMipmaps;
         private readonly TextureFilteringMode filteringMode;
-        private readonly TexturePixelFormat textureFormat;
 
-        public TexturePixelFormat TextureFormat => textureFormat;
+        public TexturePixelFormat TextureFormat { get; }
         private readonly Lock textureRetrievalLock = new Lock();
 
         public TextureAtlas(IRenderer renderer, int width, int height, bool manualMipmaps = false, TextureFilteringMode filteringMode = TextureFilteringMode.Linear)
@@ -83,7 +82,7 @@ namespace osu.Framework.Graphics.Textures
             atlasHeight = height;
             this.manualMipmaps = manualMipmaps;
             this.filteringMode = filteringMode;
-            this.textureFormat = textureFormat;
+            TextureFormat = textureFormat;
             this.packingStrategy = packingStrategy;
 
             freeRectanglePacker = createPacker();
@@ -125,7 +124,7 @@ namespace osu.Framework.Graphics.Textures
             // We pass PADDING/2 as opposed to PADDING such that the padded region of each individual texture
             // occupies half of the padded space.
             atlasTexture = new BackingAtlasTexture(renderer, atlasWidth, atlasHeight, manualMipmaps, filteringMode,
-                textureFormat == TexturePixelFormat.R8Float ? 0 : PADDING / 2, textureFormat);
+                TextureFormat == TexturePixelFormat.R8Float ? 0 : PADDING / 2, TextureFormat);
 
             RectangleI bounds = new RectangleI(0, 0, WHITE_PIXEL_SIZE, WHITE_PIXEL_SIZE);
             if (freeRectanglePacker == null)
@@ -133,7 +132,7 @@ namespace osu.Framework.Graphics.Textures
 
             using (var whiteTex = new TextureRegion(atlasTexture, bounds, WrapMode.Repeat, WrapMode.Repeat))
             {
-                if (textureFormat == TexturePixelFormat.R8Float)
+                if (TextureFormat == TexturePixelFormat.R8Float)
                     whiteTex.SetData(new AlphaTextureUpload(1, 1, new byte[] { 255 }));
                 else
                     // Generate white padding as if the white texture was wrapped, even though it isn't
@@ -219,6 +218,7 @@ namespace osu.Framework.Graphics.Textures
                     for (int i = previousPages.Count - 1; i >= 0; i--)
                     {
                         var previous = previousPages[i];
+
                         if (!previous.Texture.TryGetTarget(out var candidate) || !candidate.Available)
                         {
                             previousPages.RemoveAt(i);

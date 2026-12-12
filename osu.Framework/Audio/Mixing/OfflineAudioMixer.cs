@@ -18,6 +18,7 @@ namespace osu.Framework.Audio.Mixing
         private readonly BassAudioMixer mixer;
         private bool disposed;
         private readonly int ownerThread;
+
         [ThreadStatic]
         private static int threadMixerCount;
 
@@ -33,6 +34,7 @@ namespace osu.Framework.Audio.Mixing
         public OfflineAudioMixer()
         {
             ownerThread = Environment.CurrentManagedThreadId;
+
             if (threadMixerCount == 0)
             {
                 previousDevice = ManagedBass.Bass.CurrentDevice;

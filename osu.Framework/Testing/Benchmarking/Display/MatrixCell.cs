@@ -182,8 +182,8 @@ namespace osu.Framework.Testing.Benchmarking.Display
                         AutoSizeAxes = Axes.Both,
                         Direction = FillDirection.Horizontal,
                         Spacing = new Vector2(8, 0),
-                        Children = new Drawable[]
-                        {
+                        Children =
+                        [
                             breakdown("U", cell.Update, BenchmarkColours.UPDATE),
                             breakdown("D", cell.Draw, BenchmarkColours.DRAW),
                             breakdown("G", cell.Gpu, BenchmarkColours.GPU),
@@ -193,7 +193,7 @@ namespace osu.Framework.Testing.Benchmarking.Display
                                 Font = BenchmarkColours.Font(12, condensed: true),
                                 Colour = BenchmarkColours.TEXT_DIM,
                             },
-                        },
+                        ],
                     },
                     details,
                 },

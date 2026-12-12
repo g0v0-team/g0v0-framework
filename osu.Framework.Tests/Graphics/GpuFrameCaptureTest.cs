@@ -31,8 +31,9 @@ namespace osu.Framework.Tests.Graphics
             Assert.That(capability.GetValue(disabled.GetVulkanInfo()), Is.False);
             var submit = info.GetType().GetMethod("SubmitExternalCapture");
             Assert.That(submit, Is.Not.Null);
+            var disabledInfo = disabled.GetVulkanInfo();
             var error = Assert.Throws<System.Reflection.TargetInvocationException>(() =>
-                submit!.Invoke(disabled.GetVulkanInfo(), [IntPtr.Zero, IntPtr.Zero, 0UL]));
+                submit!.Invoke(disabledInfo, [IntPtr.Zero, IntPtr.Zero, 0UL]));
             Assert.That(error!.InnerException, Is.TypeOf<VeldridException>());
         }
 
@@ -102,7 +103,7 @@ namespace osu.Framework.Tests.Graphics
         [TestCase(17)]
         public void TestRejectInvalidCapacity(int capacity)
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => new GpuFrameCaptureSession(null!, capacity));
+            Assert.Throws<ArgumentOutOfRangeException>(() => _ = new GpuFrameCaptureSession(null!, capacity));
         }
 
         [Test]
@@ -121,17 +122,16 @@ namespace osu.Framework.Tests.Graphics
         [Test]
         public void TestFailedReleaseCanBeRetried()
         {
-            bool fail = true;
             int releases = 0;
+            int releaseAttempts = 0;
             var frame = new GpuCapturedFrame(null!, 0, 0, true, () =>
             {
-                if (fail)
+                if (releaseAttempts++ == 0)
                     throw new InvalidOperationException();
 
                 releases++;
             });
             Assert.Throws<InvalidOperationException>(frame.Dispose);
-            fail = false;
             frame.Dispose();
             Assert.That(releases, Is.EqualTo(1));
         }

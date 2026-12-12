@@ -605,8 +605,7 @@ namespace osu.Framework.Platform
                     int scaledHeight = Math.Max(1, (int)Math.Round(windowSize.Y * scale));
                     var scaledSize = new Vector2(scaledWidth, scaledHeight);
 
-                    if (scaledRenderBuffer == null)
-                        scaledRenderBuffer = Renderer.CreateFrameBuffer(renderBufferFormats: new[] { RenderBufferFormat.D16 }, filteringMode: TextureFilteringMode.Linear);
+                    scaledRenderBuffer ??= Renderer.CreateFrameBuffer(renderBufferFormats: new[] { RenderBufferFormat.D16 }, filteringMode: TextureFilteringMode.Linear);
 
                     scaledRenderBuffer.Size = scaledSize;
 
@@ -1135,6 +1134,7 @@ namespace osu.Framework.Platform
                         ClearGraphicsProbeCache();
                         Config.SetValue(FrameworkSetting.ClearGraphicsProbeCache, false);
                     }
+
                     configurableRenderer.GraphicsProbeCache = new GraphicsProbeCache(CacheStorage.GetStorageForDirectory("graphics-probes"));
                     FrameworkFeatureFlags.ApplyTo(configurableRenderer);
                     configurableRenderer.PresentationPreference = Config.Get<PresentationPreference>(FrameworkSetting.PresentationPreference);

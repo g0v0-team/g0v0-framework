@@ -128,6 +128,7 @@ namespace osu.Framework.Graphics.Rendering
 
             recording = false;
             completed = true;
+
             try
             {
                 File.WriteAllText(currentOutput, JsonSerializer.Serialize(new

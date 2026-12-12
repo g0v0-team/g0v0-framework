@@ -815,8 +815,12 @@ namespace osu.Framework.Platform.SDL3
 
             SDL_ClearError();
             var mode = windowState == WindowState.Fullscreen ? SDL_GetWindowFullscreenMode(windowHandle) : null;
+
             if (mode == null)
-                mode = SDL3Extensions.LogErrorIfFailed(SDL_GetDesktopDisplayMode(displayID));
+            {
+                var fallbackMode = SDL_GetDesktopDisplayMode(displayID);
+                mode = SDL3Extensions.LogErrorIfFailed(fallbackMode);
+            }
 
             string type = windowState == WindowState.Fullscreen ? "fullscreen" : "desktop";
 

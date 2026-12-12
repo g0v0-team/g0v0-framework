@@ -107,15 +107,16 @@ namespace osu.Framework.Graphics.Shaders
 
             Compiler.Compile(Encoding.UTF8.GetBytes(hlsl), null!, null!, entryPoint, null!, profile, ShaderFlags.OptimizationLevel3, out var result, out var error);
 
-            if (result == null)
-                throw new InvalidOperationException($"Failed to compile HLSL code: {Encoding.ASCII.GetString(error.AsBytes())}");
+            using (result)
+            using (error)
+            {
+                if (result == null)
+                    throw new InvalidOperationException($"Failed to compile HLSL code: {Encoding.ASCII.GetString(error.AsBytes())}");
 
-            byte[] bytecode = result.AsBytes();
-            result.Dispose();
-            error?.Dispose();
-
-            SaveBinary(filename, bytecode);
-            return bytecode;
+                byte[] bytecode = result.AsBytes();
+                SaveBinary(filename, bytecode);
+                return bytecode;
+            }
         }
 
         internal bool TryGetCachedBinary(string filename, [NotNullWhen(true)] out byte[]? bytes)

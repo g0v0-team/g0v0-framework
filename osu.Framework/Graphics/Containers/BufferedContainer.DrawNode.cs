@@ -55,12 +55,14 @@ namespace osu.Framework.Graphics.Containers
                 effectPlacement = Source.EffectPlacement;
 
                 drawOriginal = Source.DrawOriginal;
+
                 // Kernel size evaluation loops over the gaussian, so only redo it when sigma actually changes.
                 if (Source.BlurSigma != blurSigma)
                 {
                     blurSigma = Source.BlurSigma;
                     blurRadius = new Vector2I(Blur.KernelSize(blurSigma.X), Blur.KernelSize(blurSigma.Y));
                 }
+
                 blurRotation = Source.BlurRotation;
                 grayscaleStrength = Source.GrayscaleStrength;
 

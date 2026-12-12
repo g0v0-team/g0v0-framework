@@ -219,6 +219,7 @@ namespace osu.Framework.IO.Stores
                     int samples = 0;
 
                     for (int sy = 0; sy < scale; sy++)
+                    {
                         for (int sx = 0; sx < scale; sx++)
                         {
                             int sourceX = x * scale + sx;
@@ -229,6 +230,7 @@ namespace osu.Framework.IO.Stores
                             total += source[(character.Y + sourceY) * page.Width + character.X + sourceX].A;
                             samples++;
                         }
+                    }
 
                     coverage[y * width + x] = samples == 0 ? (byte)0 : (byte)((total + samples / 2) / samples);
                 }

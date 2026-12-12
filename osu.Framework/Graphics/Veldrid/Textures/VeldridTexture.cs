@@ -478,9 +478,11 @@ namespace osu.Framework.Graphics.Veldrid.Textures
                 unsafe
                 {
                     fixed (byte* data = upload.RawData)
+                    {
                         Renderer.UpdateTexture(texture, upload.Bounds.X >> upload.Level, upload.Bounds.Y >> upload.Level,
                             upload.Bounds.Width >> upload.Level, upload.Bounds.Height >> upload.Level, upload.Level, (IntPtr)data,
                             upload.Bounds.Width * (pixelFormat == TexturePixelFormat.R8Float ? 1 : 4));
+                    }
                 }
             }
 

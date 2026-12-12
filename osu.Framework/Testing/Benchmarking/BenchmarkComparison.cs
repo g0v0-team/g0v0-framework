@@ -82,8 +82,8 @@ namespace osu.Framework.Testing.Benchmarking
         internal static BenchmarkComparison? Create(IReadOnlyDictionary<int, double> medians, IReadOnlyDictionary<int, double> baselineMedians)
         {
             double[] logRatios = medians.Where(m => baselineMedians.TryGetValue(m.Key, out double b) && b > 0 && m.Value > 0)
-                                   .Select(m => Math.Log(m.Value / baselineMedians[m.Key]))
-                                   .ToArray();
+                                        .Select(m => Math.Log(m.Value / baselineMedians[m.Key]))
+                                        .ToArray();
 
             return logRatios.Length == 0 ? null : new BenchmarkComparison(logRatios);
         }

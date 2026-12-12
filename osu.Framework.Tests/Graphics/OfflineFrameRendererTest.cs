@@ -20,10 +20,11 @@ namespace osu.Framework.Tests.Graphics
         {
             bool wasDrawThread = ThreadSafety.IsDrawThread;
             ThreadSafety.IsDrawThread = true;
+
             try
             {
                 var renderer = new DummyRenderer();
-                Assert.Throws<ArgumentException>(() => new OfflineFrameRenderer(renderer, width, height));
+                Assert.Throws<ArgumentException>(() => _ = new OfflineFrameRenderer(renderer, width, height));
             }
             finally
             {
@@ -36,9 +37,10 @@ namespace osu.Framework.Tests.Graphics
         {
             bool wasDrawThread = ThreadSafety.IsDrawThread;
             ThreadSafety.IsDrawThread = false;
+
             try
             {
-                Assert.Throws<InvalidOperationException>(() => new OfflineFrameRenderer(null!, 1920, 1080));
+                Assert.Throws<InvalidOperationException>(() => _ = new OfflineFrameRenderer(null!, 1920, 1080));
             }
             finally
             {

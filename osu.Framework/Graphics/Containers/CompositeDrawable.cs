@@ -672,8 +672,7 @@ namespace osu.Framework.Graphics.Containers
         {
             Drawable placeholder = CreateLoadErrorPlaceholder(failedChild, exception);
 
-            if (placeholder != null)
-                placeholder.IsLoadErrorPlaceholder = true;
+            placeholder?.IsLoadErrorPlaceholder = true;
 
             return placeholder;
         }

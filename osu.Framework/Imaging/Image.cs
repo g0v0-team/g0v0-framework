@@ -61,7 +61,7 @@ namespace osu.Framework.Imaging
         });
 
         public static Image<T> LoadPixelData<T>(Span<T> data, int width, int height) where T : unmanaged, IPixel<T>
-            => LoadPixelData<T>((ReadOnlySpan<T>)data, width, height);
+            => LoadPixelData((ReadOnlySpan<T>)data, width, height);
 
         public static Image<T> LoadPixelData<T>(ReadOnlySpan<T> data, int width, int height) where T : unmanaged, IPixel<T>
         {
@@ -80,7 +80,7 @@ namespace osu.Framework.Imaging
         }
 
         public static Image<T> LoadPixelData<T>(ReadOnlySpan<byte> data, int width, int height) where T : unmanaged, IPixel<T>
-            => LoadPixelData<T>(MemoryMarshal.Cast<byte, T>(data), width, height);
+            => LoadPixelData(MemoryMarshal.Cast<byte, T>(data), width, height);
 
         private byte[] encode(int format, int quality)
         {
@@ -102,10 +102,10 @@ namespace osu.Framework.Imaging
     public sealed class Image<T> : Image where T : unmanaged, IPixel<T>
     {
         private T[]? pixels;
-        private int width;
-        private int height;
-        public override int Width => width;
-        public override int Height => height;
+        private (int Width, int Height) dimensions;
+
+        public override int Width => dimensions.Width;
+        public override int Height => dimensions.Height;
 
         public Span<T> Pixels
         {
@@ -129,8 +129,7 @@ namespace osu.Framework.Imaging
 
         private Image(int width, int height, T[] ownedPixels)
         {
-            this.width = width;
-            this.height = height;
+            dimensions = (width, height);
             pixels = ownedPixels;
         }
 
@@ -215,8 +214,7 @@ namespace osu.Framework.Imaging
                 throw new ArgumentException("Pixel buffer does not match image dimensions.", nameof(replacement));
 
             pixels = replacement;
-            width = newWidth;
-            height = newHeight;
+            dimensions = (newWidth, newHeight);
         }
 
         public void Mutate(Action<ImageProcessingContext<T>> action) => action(new ImageProcessingContext<T>(this));

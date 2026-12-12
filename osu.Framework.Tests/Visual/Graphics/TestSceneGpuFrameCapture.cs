@@ -16,7 +16,9 @@ namespace osu.Framework.Tests.Visual.Graphics
     public partial class TestSceneGpuFrameCapture : FrameworkTestScene
     {
         [Resolved]
-        private GameHost host { get; set; } = null!;
+        private GameHost? host { get; set; }
+
+        private GameHost loadedHost => host ?? throw new System.InvalidOperationException("The test scene has not been loaded.");
 
         private GpuFrameCaptureSession? session;
         private int completed;
@@ -26,20 +28,20 @@ namespace osu.Framework.Tests.Visual.Graphics
             Add(new Box { RelativeSizeAxes = Axes.Both, Colour = Color4.CornflowerBlue });
             AddStep("start GPU capture (D3D11/Vulkan only)", () =>
             {
-                if (host.Renderer is not IGpuFrameCaptureRenderer renderer)
+                if (loadedHost.Renderer is not IGpuFrameCaptureRenderer renderer)
                 {
                     Assert.Ignore("GPU capture is not available");
                     return;
                 }
 
-                host.DrawThread.Scheduler.Add(() =>
+                loadedHost.DrawThread.Scheduler.Add(() =>
                 {
                     session?.Dispose();
                     session = renderer.StartGpuFrameCapture(3);
                     Interlocked.Exchange(ref completed, 0);
                 });
             });
-            AddStep("poll completed frame", () => host.DrawThread.Scheduler.Add(() =>
+            AddStep("poll completed frame", () => loadedHost.DrawThread.Scheduler.Add(() =>
             {
                 if (session?.TryAcquireFrame(out var frame) == true)
                 {
@@ -48,7 +50,7 @@ namespace osu.Framework.Tests.Visual.Graphics
                 }
             }));
             AddAssert("received GPU frame", () => Volatile.Read(ref completed) > 0);
-            AddStep("stop GPU capture", () => host.DrawThread.Scheduler.Add(() =>
+            AddStep("stop GPU capture", () => loadedHost.DrawThread.Scheduler.Add(() =>
             {
                 session?.Dispose();
                 session = null;
@@ -57,12 +59,15 @@ namespace osu.Framework.Tests.Visual.Graphics
 
         protected override void Dispose(bool isDisposing)
         {
-            if (isDisposing && host != null)
-                host.DrawThread.Scheduler.Add(() =>
+            if (isDisposing)
+            {
+                host?.DrawThread.Scheduler.Add(() =>
                 {
                     session?.Dispose();
                     session = null;
                 });
+            }
+
             base.Dispose(isDisposing);
         }
     }

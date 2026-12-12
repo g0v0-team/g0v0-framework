@@ -150,7 +150,8 @@ namespace osu.Framework.Tests.Graphics
 
             for (int i = 0; i < 36; i++)
             {
-                var quad = new Quad(i % 6 * cell + 2, i / 6 * cell + 2, cell, cell);
+                int row = i / 6;
+                var quad = new Quad(i % 6 * cell + 2, row * cell + 2, cell, cell);
                 var colour = ColourInfo.GradientVertical(new Color4(1, 1, 1, 1), new Color4(0.6f + i % 3 * 0.2f, 0.8f, 1, 0.8f));
 
                 if (i % 7 == 6)
@@ -167,7 +168,8 @@ namespace osu.Framework.Tests.Graphics
             for (int i = 0; i < many.Length; i++)
             {
                 many[i] = createRgba(renderer, new Color4(i % 7 / 7f, 0.5f, 0.2f, 1), Color4.White);
-                renderer.DrawQuad(many[i], new Quad(i % 120, 100 + i / 120 * 8, 4, 4), ColourInfo.SingleColour(Color4.White));
+                int row = i / 120;
+                renderer.DrawQuad(many[i], new Quad(i % 120, 100 + row * 8, 4, 4), ColourInfo.SingleColour(Color4.White));
             }
 
             // Overlapping quads, so that draw order between slots shows in blending.

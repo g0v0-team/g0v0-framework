@@ -461,7 +461,7 @@ namespace osu.Framework.Graphics.Video
             return Encoding.UTF8.GetString(text);
         }
 
-        private static uint readUInt24(byte[] data, int offset) => (uint)(data[offset] << 16 | data[offset + 1] << 8 | data[offset + 2]);
+        private static uint readUInt24(byte[] data, int offset) => (uint)((data[offset] << 16) | (data[offset + 1] << 8) | data[offset + 2]);
 
         private static void writeUInt24(byte[] data, int offset, uint value)
         {

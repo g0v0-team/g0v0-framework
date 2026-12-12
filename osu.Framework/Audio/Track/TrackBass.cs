@@ -28,11 +28,6 @@ namespace osu.Framework.Audio.Track
         public bool Preview { get; private set; }
 
         /// <summary>
-        /// The handle for this track, if there is one.
-        /// </summary>
-        private int activeStream;
-
-        /// <summary>
         /// The handle for adjusting tempo.
         /// </summary>
         private int tempoAdjustStream;
@@ -97,16 +92,16 @@ namespace osu.Framework.Audio.Track
             {
                 Preview = quick;
 
-                activeStream = prepareStream(data, quick);
+                Handle = prepareStream(data, quick);
 
-                long byteLength = Bass.ChannelGetLength(activeStream);
+                long byteLength = Bass.ChannelGetLength(Handle);
 
                 // will be -1 in case of an error
-                double seconds = Bass.ChannelBytes2Seconds(activeStream, byteLength);
+                double seconds = Bass.ChannelBytes2Seconds(Handle, byteLength);
 
                 int channels = 2;
 
-                if (Bass.ChannelGetInfo(activeStream, out ChannelInfo info))
+                if (Bass.ChannelGetInfo(Handle, out ChannelInfo info))
                     channels = info.Channels;
 
                 bool success = seconds >= 0;
@@ -119,11 +114,11 @@ namespace osu.Framework.Audio.Track
                     const int bytes_per_sample = 2;
 
                     // Bass does not allow seeking to the end of the track, so the last available position is 1 sample before.
-                    lastSeekablePosition = Bass.ChannelBytes2Seconds(activeStream, byteLength - bytes_per_sample * channels) * 1000;
+                    lastSeekablePosition = Bass.ChannelBytes2Seconds(Handle, byteLength - bytes_per_sample * channels) * 1000;
 
                     isLoaded = true;
 
-                    relativeFrequencyHandler.SetChannel(activeStream);
+                    relativeFrequencyHandler.SetChannel(Handle);
                 }
             });
 
@@ -132,8 +127,8 @@ namespace osu.Framework.Audio.Track
 
         private void setLoopFlag(bool value) => EnqueueAction(() =>
         {
-            if (activeStream != 0)
-                Bass.ChannelFlags(activeStream, value ? BassFlags.Loop : BassFlags.Default, BassFlags.Loop);
+            if (Handle != 0)
+                Bass.ChannelFlags(Handle, value ? BassFlags.Loop : BassFlags.Default, BassFlags.Loop);
         });
 
         private int prepareStream(Stream data, bool quick)
@@ -259,7 +254,7 @@ namespace osu.Framework.Audio.Track
         private void setDirection(bool reverse)
         {
             direction = reverse ? -1 : 1;
-            Bass.ChannelSetAttribute(activeStream, ChannelAttribute.ReverseDirection, direction);
+            Bass.ChannelSetAttribute(Handle, ChannelAttribute.ReverseDirection, direction);
         }
 
         public override void Start()
@@ -323,7 +318,7 @@ namespace osu.Framework.Audio.Track
             if (clamped < Length)
                 hasCompleted = false;
 
-            long pos = Bass.ChannelSeconds2Bytes(activeStream, clamped / 1000d);
+            long pos = Bass.ChannelSeconds2Bytes(Handle, clamped / 1000d);
 
             if (pos != bassMixer.ChannelGetPosition(this))
                 bassMixer.ChannelSetPosition(this, pos);
@@ -344,7 +339,7 @@ namespace osu.Framework.Audio.Track
             // A mixer with the MixerNonStop flag may not have a valid position if the underlying track is not in a valid state.
             // See https://www.un4seen.com/forum/?msg=142145.
             if (bytePosition != -1)
-                Interlocked.Exchange(ref currentTime, Bass.ChannelBytes2Seconds(activeStream, bytePosition) * 1000);
+                Interlocked.Exchange(ref currentTime, Bass.ChannelBytes2Seconds(Handle, bytePosition) * 1000);
         }
 
         private double currentTime;
@@ -363,13 +358,13 @@ namespace osu.Framework.Audio.Track
         {
             base.OnStateChanged();
 
-            if (activeStream == 0)
+            if (Handle == 0)
                 return;
 
             setDirection(AggregateFrequency.Value < 0);
 
-            Bass.ChannelSetAttribute(activeStream, ChannelAttribute.Volume, AggregateVolume.Value);
-            Bass.ChannelSetAttribute(activeStream, ChannelAttribute.Pan, AggregateBalance.Value);
+            Bass.ChannelSetAttribute(Handle, ChannelAttribute.Volume, AggregateVolume.Value);
+            Bass.ChannelSetAttribute(Handle, ChannelAttribute.Pan, AggregateBalance.Value);
             relativeFrequencyHandler.SetFrequency(AggregateFrequency.Value);
 
             Bass.ChannelSetAttribute(tempoAdjustStream, ChannelAttribute.Tempo, (Math.Abs(AggregateTempo.Value) - 1) * 100);
@@ -455,9 +450,12 @@ namespace osu.Framework.Audio.Track
 
         bool IBassAudioChannel.IsActive => !IsDisposed;
 
-        public int Handle => activeStream;
+        /// <summary>
+        /// The handle for this track, if there is one.
+        /// </summary>
+        public int Handle { get; private set; }
 
-        int IBassAudioChannel.Handle => activeStream;
+        int IBassAudioChannel.Handle => Handle;
 
         bool IBassAudioChannel.MixerChannelPaused { get; set; } = true;
 
@@ -477,13 +475,13 @@ namespace osu.Framework.Audio.Track
 
             cleanUpSyncs();
 
-            if (activeStream != 0)
+            if (Handle != 0)
             {
                 isRunning = false;
                 bassMixer.StreamFree(this);
             }
 
-            activeStream = 0;
+            Handle = 0;
 
             dataStream?.Dispose();
             dataStream = null;

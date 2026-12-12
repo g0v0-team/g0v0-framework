@@ -58,6 +58,8 @@ namespace osu.Framework.Tests.IO
         {
             using var fontStore = new FontStore(new DummyRenderer(), new RawCachingGlyphStore(fontResourceStore, "Roboto-Regular") { CacheStorage = storage }, scaleAdjust: 100);
             var original = fontStore.Get("Roboto-Regular", 'a');
+            Assert.That(original, Is.Not.Null);
+
             var metrics = new CharacterGlyph('a', 4, 6, 50, 75, null);
             var normal = new TexturedCharacterGlyph(metrics, original.Texture, 0.01f);
             var highDefinition = new TexturedCharacterGlyph(metrics, original.Texture, 0.01f, 4);
@@ -255,8 +257,7 @@ namespace osu.Framework.Tests.IO
             using var malformed = glyphStore.Get("Figtree-Regular/@x/a");
 
             Assert.That(doubled, Is.Not.Null);
-            Assert.That(otherFont, Is.Null);
-            Assert.That(malformed, Is.Null);
+            Assert.That(new[] { otherFont, malformed }, Is.All.Null);
         }
 
         [Test]
@@ -269,17 +270,22 @@ namespace osu.Framework.Tests.IO
 
             using (var barrier = new Barrier(thread_count))
             {
-                Parallel.For(0, thread_count, i =>
-                {
-                    barrier.SignalAndWait();
-                    tasks[i] = glyphStore.LoadFontAsync();
-                });
+                requestFontLoads(glyphStore, barrier, tasks);
             }
 
             Task.WaitAll(tasks);
 
             Assert.That(tasks.Distinct().Count(), Is.EqualTo(1), "concurrent first access must share one load, not start several");
             Assert.That(glyphStore.HasGlyph('A'), Is.True);
+        }
+
+        private static void requestFontLoads(TrueTypeGlyphStore glyphStore, Barrier barrier, Task[] tasks)
+        {
+            Parallel.For(0, tasks.Length, i =>
+            {
+                barrier.SignalAndWait();
+                tasks[i] = glyphStore.LoadFontAsync();
+            });
         }
 
         [Test]

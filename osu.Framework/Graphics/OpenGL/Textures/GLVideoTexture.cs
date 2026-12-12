@@ -11,7 +11,7 @@ using osuTK.Graphics.ES30;
 
 namespace osu.Framework.Graphics.OpenGL.Textures
 {
-    internal unsafe class GLVideoTexture : GLTexture
+    internal class GLVideoTexture : GLTexture
     {
         public int[]? TextureIds { get; private set; }
 

@@ -302,6 +302,7 @@ namespace osu.Framework.Graphics.Sprites
             /// Submission areas for statistics, including the shadow's independently rounded coordinates.
             /// </summary>
             public long PixelArea;
+
             public long ShadowPixelArea;
 
             /// <summary>

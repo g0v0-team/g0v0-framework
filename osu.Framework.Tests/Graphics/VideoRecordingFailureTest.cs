@@ -48,13 +48,14 @@ namespace osu.Framework.Tests.Graphics
             using var context = new OfflineRenderContext(32, 32);
             using var cancellation = new CancellationTokenSource();
             string path = storage.GetFullPath("output.mp4");
-            // An executable stub is sufficient because the test cancels before encoding any frames.
-            using var recording = new FfmpegOfflineVideoRecording(context, path, new VideoRecordingOptions(width: 32, height: 32),
-                Path.Combine(Environment.SystemDirectory, "where.exe"), cancellation.Token);
 
-            File.WriteAllText(path, "other export");
-            cancellation.Cancel();
-            recording.Dispose();
+            // An executable stub is sufficient because the test cancels before encoding any frames.
+            using (new FfmpegOfflineVideoRecording(context, path, new VideoRecordingOptions(width: 32, height: 32),
+                       Path.Combine(Environment.SystemDirectory, "where.exe"), cancellation.Token))
+            {
+                File.WriteAllText(path, "other export");
+                cancellation.Cancel();
+            }
 
             Assert.That(File.ReadAllText(path), Is.EqualTo("other export"));
         }

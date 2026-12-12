@@ -277,7 +277,7 @@ namespace osu.Framework.Tests.Graphics
 
             byte[][] planes = texture.GetResourceList().Select(resources =>
             {
-                var source = resources.Texture!;
+                var source = resources.Texture;
                 using var staging = renderer.Factory.CreateTexture(TextureDescription.Texture2D(source.Width, source.Height, 1, 1, source.Format, TextureUsage.Staging));
                 using var commands = renderer.Factory.CreateCommandList();
                 commands.Begin();

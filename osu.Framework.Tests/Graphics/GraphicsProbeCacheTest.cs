@@ -19,11 +19,13 @@ namespace osu.Framework.Tests.Graphics
             using var storage = new TemporaryNativeStorage($"probe-{Guid.NewGuid()}");
             var cache = new GraphicsProbeCache(storage);
             int calls = 0;
+
             BindlessTextureProbeResult probe()
             {
                 calls++;
                 return new BindlessTextureProbeResult(BindlessTextureProbeStatus.FeaturesReported, "test");
             }
+
             cache.GetOrProbe("gpu-driver-a", probe);
             var cached = cache.GetOrProbe("gpu-driver-a", probe);
             Assert.That(calls, Is.EqualTo(1));
@@ -44,11 +46,13 @@ namespace osu.Framework.Tests.Graphics
             using var storage = new TemporaryNativeStorage($"probe-{Guid.NewGuid()}");
             var cache = new GraphicsProbeCache(storage);
             int calls = 0;
+
             BindlessTextureProbeResult probe()
             {
                 calls++;
                 return new BindlessTextureProbeResult(BindlessTextureProbeStatus.Unsupported, "test");
             }
+
             cache.GetOrProbe("gpu", probe);
             string filename = storage.GetFiles(string.Empty, "*.json").Single();
             using (var writer = new StreamWriter(storage.CreateFileSafely(filename)))

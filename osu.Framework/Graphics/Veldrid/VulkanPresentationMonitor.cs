@@ -64,6 +64,7 @@ namespace osu.Framework.Graphics.Veldrid
                 {
                     acquirePacing = acquirePacingProperty?.GetValue(swapchain) as bool?;
                     object? modeVal = presentModeProperty.GetValue(swapchain);
+
                     if (modeVal != null)
                     {
                         string modeStr = modeVal.ToString() ?? string.Empty;
@@ -109,7 +110,8 @@ namespace osu.Framework.Graphics.Veldrid
             if (newStatus != Status)
             {
                 Volatile.Write(ref status, newStatus);
-                Logger.Log($"Vulkan presentation state: {mode?.ToString() ?? "Unknown"}, exclusive fullscreen: {exclusiveFullscreen?.ToString() ?? "Unknown"}, image count: {imageCount?.ToString() ?? "Unknown"}");
+                Logger.Log(
+                    $"Vulkan presentation state: {mode?.ToString() ?? "Unknown"}, exclusive fullscreen: {exclusiveFullscreen?.ToString() ?? "Unknown"}, image count: {imageCount?.ToString() ?? "Unknown"}");
             }
         }
     }

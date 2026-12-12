@@ -538,12 +538,13 @@ namespace osu.Framework.Tests.IO
             int port = ((IPEndPoint)serverListener.LocalEndpoint).Port;
 
             using var stop = new CancellationTokenSource();
+            var stopToken = stop.Token;
 
             var server = Task.Run(() =>
             {
                 try
                 {
-                    while (!stop.IsCancellationRequested)
+                    while (!stopToken.IsCancellationRequested)
                     {
                         using TcpClient client = serverListener.AcceptTcpClient();
                         client.ReceiveTimeout = 5000;
@@ -572,7 +573,7 @@ namespace osu.Framework.Tests.IO
                         stream.Flush();
                     }
                 }
-                catch (Exception) when (stop.IsCancellationRequested)
+                catch (Exception) when (stopToken.IsCancellationRequested)
                 {
                     // listener stopped at test teardown.
                 }
@@ -580,7 +581,7 @@ namespace osu.Framework.Tests.IO
                 {
                     serverListener.Stop();
                 }
-            });
+            }, CancellationToken.None);
 
             try
             {
@@ -607,7 +608,7 @@ namespace osu.Framework.Tests.IO
             {
                 stop.Cancel();
                 serverListener.Stop();
-                server.Wait(TimeSpan.FromSeconds(5));
+                Assert.That(server.Wait(TimeSpan.FromSeconds(6)), Is.True, "Loopback server did not stop.");
             }
         }
 
@@ -624,12 +625,13 @@ namespace osu.Framework.Tests.IO
             string prefix = $"http://127.0.0.1:{port}/";
 
             using var stop = new CancellationTokenSource();
+            var stopToken = stop.Token;
 
             var server = Task.Run(() =>
             {
                 try
                 {
-                    while (!stop.IsCancellationRequested)
+                    while (!stopToken.IsCancellationRequested)
                     {
                         using TcpClient client = serverListener.AcceptTcpClient();
 
@@ -652,7 +654,7 @@ namespace osu.Framework.Tests.IO
                             }
 
                             // stay silent well past the client's request timeout.
-                            for (int i = 0; i < 50 && !stop.IsCancellationRequested; i++)
+                            for (int i = 0; i < 50 && !stopToken.IsCancellationRequested; i++)
                                 Thread.Sleep(100);
 
                             byte[] headers = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
@@ -665,7 +667,7 @@ namespace osu.Framework.Tests.IO
                         }
                     }
                 }
-                catch (Exception) when (stop.IsCancellationRequested)
+                catch (Exception) when (stopToken.IsCancellationRequested)
                 {
                     // listener stopped at test teardown.
                 }
@@ -673,7 +675,7 @@ namespace osu.Framework.Tests.IO
                 {
                     serverListener.Stop();
                 }
-            });
+            }, CancellationToken.None);
 
             try
             {
@@ -701,7 +703,7 @@ namespace osu.Framework.Tests.IO
             {
                 stop.Cancel();
                 serverListener.Stop();
-                server.Wait(TimeSpan.FromSeconds(5));
+                Assert.That(server.Wait(TimeSpan.FromSeconds(6)), Is.True, "Loopback server did not stop.");
             }
         }
 

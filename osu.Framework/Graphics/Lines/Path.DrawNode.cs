@@ -57,6 +57,7 @@ namespace osu.Framework.Graphics.Lines
                 // Transforms and texture changes may redraw the path without changing its local-space segments.
                 // Resolve the lazy segment cache before comparing its version.
                 var sourceSegments = Source.segments;
+
                 if (segmentsVersion != Source.segmentsVersion)
                 {
                     segments.Clear();
@@ -75,10 +76,12 @@ namespace osu.Framework.Graphics.Lines
                     verticesValid = false;
 
                 drawRange = Source.DrawRange;
+
                 if (drawRange is { } range)
                 {
                     Vector2 offset = Source.vertexBounds.TopLeft;
                     drawRange = range with { StartPoint = range.StartPoint - offset, EndPoint = range.EndPoint - offset };
+
                     if (range.VertexCount > 0)
                     {
                         firstRangeVertex = Source.vertices[range.FirstVertex] - offset;
@@ -99,6 +102,7 @@ namespace osu.Framework.Graphics.Lines
                     staticMesh?.Dispose();
                     staticMesh = null;
                     vertices.Clear();
+
                     if (drawRange.HasValue)
                     {
                         // Preserve original segment indices for range draws. Interior joins retain the reduced
@@ -114,6 +118,7 @@ namespace osu.Framework.Graphics.Lines
                     }
                     else
                         generateVertices();
+
                     updateVertexChunkBounds();
                     verticesValid = true;
                 }
@@ -121,6 +126,7 @@ namespace osu.Framework.Graphics.Lines
                 // Grow in buckets rather than reallocating for each new segment while snaking.
                 // Keep the previous upper bound and overflow behaviour for very large paths.
                 int requiredQuads = Math.Min(vertices.Count / IRenderer.VERTICES_PER_QUAD, max_batch_quads);
+
                 if (!drawRange.HasValue && (quadBatch == null || batchQuadCapacity < requiredQuads))
                 {
                     int capacity = min_batch_quads;
@@ -168,6 +174,7 @@ namespace osu.Framework.Graphics.Lines
             {
                 Debug.Assert(quadBatch != null);
                 RectangleI frameBounds = renderer.CurrentMaskingInfo.ScreenSpaceAABB;
+
                 for (int chunk = 0; chunk < vertexChunkBounds.Count; chunk++)
                 {
                     // Test complete quads rather than endpoints: a segment can cross the viewport with both ends outside.
@@ -199,6 +206,7 @@ namespace osu.Framework.Graphics.Lines
                     int chunk = start / vertices_per_chunk;
                     int chunkEnd = Math.Min(end, (chunk + 1) * vertices_per_chunk);
                     RectangleF screenBounds = (Quad.FromRectangle(vertexChunkBounds[chunk]) * DrawInfo.Matrix).AABBFloat.Inflate(2);
+
                     if (screenBounds.IntersectsWith(frameBounds))
                     {
                         if (runStart < 0)
@@ -210,6 +218,7 @@ namespace osu.Framework.Graphics.Lines
                         staticMesh!.Draw(runStart, runEnd - runStart);
                         runStart = -1;
                     }
+
                     start = chunkEnd;
                 }
 
@@ -218,6 +227,7 @@ namespace osu.Framework.Graphics.Lines
 
                 // Only the two partial boundary segments change as the slider snakes.
                 endpointVertices.Clear();
+
                 if (range.VertexCount > 0)
                 {
                     addSegmentVertices(new Line(range.StartPoint, firstRangeVertex), Vector2.Zero, SegmentStartLocation.Outside, true, endpointVertices);

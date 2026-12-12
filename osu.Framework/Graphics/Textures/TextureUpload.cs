@@ -35,11 +35,9 @@ namespace osu.Framework.Graphics.Textures
 
         public virtual int Height => image?.Height ?? 0;
 
-        public virtual TexturePixelFormat Format => format;
+        public virtual TexturePixelFormat Format { get; }
 
         public virtual ReadOnlySpan<byte> RawData => MemoryMarshal.AsBytes(Data);
-
-        private readonly TexturePixelFormat format;
 
         /// <summary>
         /// The backing texture. A handle is kept to avoid early GC.
@@ -54,7 +52,7 @@ namespace osu.Framework.Graphics.Textures
         /// <param name="image">The texture to upload.</param>
         public TextureUpload(Image<Rgba32> image)
         {
-            format = TexturePixelFormat.R8G8B8A8Float;
+            Format = TexturePixelFormat.R8G8B8A8Float;
             this.image = image;
             pixelMemory = image.CreateReadOnlyPixelMemory();
         }
@@ -86,7 +84,7 @@ namespace osu.Framework.Graphics.Textures
         /// </summary>
         internal TextureUpload(TexturePixelFormat format)
         {
-            this.format = format;
+            Format = format;
         }
 
         #region IDisposable Support

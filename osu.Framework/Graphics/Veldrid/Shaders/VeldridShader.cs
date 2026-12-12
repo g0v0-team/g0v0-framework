@@ -265,11 +265,11 @@ namespace osu.Framework.Graphics.Veldrid.Shaders
         /// <summary>
         /// The shader model Veldrid's D3D11 backend selects for the device: 5.0 at feature level 11.0 and above, 4.0 below.
         /// </summary>
-        private string getDirect3DProfileSuffix() => direct3d_profile_suffixes.GetValue(renderer.Device, static device =>
+        private string getDirect3DProfileSuffix() => direct3_d_profile_suffixes.GetValue(renderer.Device, static device =>
         {
             // The wrapper does not own a reference to the device, so it must not be disposed.
-            var d3dDevice = MarshallingHelpers.FromPointer<ID3D11Device>(device.GetD3D11Info().Device).AsNonNull();
-            return d3dDevice.FeatureLevel >= FeatureLevel.Level_11_0 ? "5_0" : "4_0";
+            var d3DDevice = MarshallingHelpers.FromPointer<ID3D11Device>(device.GetD3D11Info().Device).AsNonNull();
+            return d3DDevice.FeatureLevel >= FeatureLevel.Level_11_0 ? "5_0" : "4_0";
         });
 
         /// <summary>
@@ -285,7 +285,7 @@ namespace osu.Framework.Graphics.Veldrid.Shaders
         /// </summary>
         private static string matchInterfacePrecision(string text) => interface_precision.Replace(text, "$1highp ");
 
-        private static readonly ConditionalWeakTable<GraphicsDevice, string> direct3d_profile_suffixes = new ConditionalWeakTable<GraphicsDevice, string>();
+        private static readonly ConditionalWeakTable<GraphicsDevice, string> direct3_d_profile_suffixes = new ConditionalWeakTable<GraphicsDevice, string>();
 
         private void loadToGpu()
         {

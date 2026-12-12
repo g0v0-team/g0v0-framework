@@ -38,7 +38,7 @@ namespace osu.Framework.Graphics.Video
         private const int format_changed = unchecked((int)0xC00D36B4);
 
         public static bool IsAvailable => OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64
-                                                                    && FrameworkFeatureFlags.UseMediaFoundationVideoDecoder;
+                                                                      && FrameworkFeatureFlags.UseMediaFoundationVideoDecoder;
 
         public override double Duration => info.Duration / 10000.0;
         public override double FrameRate => info.FrameRate;
@@ -156,7 +156,7 @@ namespace osu.Framework.Graphics.Video
 
                 cancellation.Dispose();
                 state = DecoderState.Ready;
-            });
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Current);
         }
 
         public override void Seek(double targetTimestamp)
@@ -301,6 +301,7 @@ namespace osu.Framework.Graphics.Video
             }
 
             int width = info.Width, height = info.Height;
+
             if (!availableBuffers.TryDequeue(out var buffer) || buffer.Width != width || buffer.Height != height)
             {
                 buffer?.Dispose();

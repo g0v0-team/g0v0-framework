@@ -98,7 +98,7 @@ namespace osu.Framework.Audio.Callbacks
             double measuredStart = (block.Qpc - startTimestamp) * (double)MixerAudioCapture.SAMPLE_RATE / Stopwatch.Frequency - count * ratio;
             double mappedStart = origin + block.SamplePosition * ratio;
 
-            if (generation != currentGeneration || measuredStart - mappedStart > MixerAudioCapture.SAMPLE_RATE / 50)
+            if (generation != currentGeneration || measuredStart - mappedStart > MixerAudioCapture.SAMPLE_RATE / 50.0)
             {
                 origin = Math.Max(nextPosition, measuredStart) - block.SamplePosition * ratio;
                 generation = currentGeneration;

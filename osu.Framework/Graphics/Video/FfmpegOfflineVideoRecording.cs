@@ -204,7 +204,7 @@ namespace osu.Framework.Graphics.Video
                 using var muxer = Process.Start(info) ?? throw new InvalidOperationException(@"Unable to start FFmpeg muxing.");
                 muxer.StandardInput.Close();
                 var muxerTail = readTailAsync(muxer.StandardError);
-                using var registration = cancellationToken.Register(() => kill(muxer));
+                using var registration = cancellationToken.Register(static state => kill((Process)state!), muxer);
                 waitForExit(muxer, muxerTail, muxing: true);
                 cancellationToken.ThrowIfCancellationRequested();
 

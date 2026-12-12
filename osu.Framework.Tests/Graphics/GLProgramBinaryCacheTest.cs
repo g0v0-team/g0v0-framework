@@ -94,7 +94,7 @@ namespace osu.Framework.Tests.Graphics
             renderer.FinishFrame();
 
             using var image = renderer.ExtractFrameBufferData(target);
-            var pixel = image!.Pixels[size / 2 * size + size / 2];
+            var pixel = image.Pixels[size / 2 * size + size / 2];
             return new Color4(pixel.R, pixel.G, pixel.B, pixel.A);
         }
     }

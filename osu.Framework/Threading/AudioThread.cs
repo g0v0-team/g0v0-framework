@@ -231,6 +231,7 @@ namespace osu.Framework.Threading
                     //
                     // Retrieving device info here isn't free. In the future we may want to investigate a better method.
                     int dev = -1;
+
                     while (dev < 16384)
                     {
                         if (!BassWasapi.GetDeviceInfo(++dev, out WasapiDeviceInfo info))
@@ -375,13 +376,17 @@ namespace osu.Framework.Threading
                 freeWasapi();
                 return false;
             }
+
             int mixer = BassMix.CreateMixerStream(wasapiInfo.Frequency, wasapiInfo.Channels, BassFlags.MixerNonStop | BassFlags.Decode | BassFlags.Float);
+
             if (mixer == 0)
             {
                 freeWasapi();
                 return false;
             }
+
             globalMixerHandle.Value = mixer;
+
             try
             {
                 NativeWasapiCapture.Configure(wasapiInfo.Frequency, wasapiInfo.Channels);
@@ -392,7 +397,9 @@ namespace osu.Framework.Threading
                 NativeWasapiCapture.Stopped();
                 Logger.Error(ex, @"Unable to configure WASAPI recording capture.");
             }
+
             WasapiNativeBridge.SetMixerHandle(mixer);
+
             if (!BassWasapi.Start())
             {
                 freeWasapi();
@@ -410,6 +417,7 @@ namespace osu.Framework.Threading
         private void freeWasapi()
         {
             wasapiLatencyMilliseconds.Value = null;
+
             // Stop and join the native producer before clearing/freeing its mixer or capture memory.
             if (RuntimeInfo.OS == RuntimeInfo.Platform.Windows)
             {
@@ -426,8 +434,6 @@ namespace osu.Framework.Threading
                 Bass.StreamFree(globalMixerHandle.Value.Value);
                 globalMixerHandle.Value = null;
             }
-
-
         }
 
         #endregion

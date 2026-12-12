@@ -374,7 +374,9 @@ namespace osu.Framework.IO.Stores
             }
 
             // Unhinted outlines scale consistently between resolution tiers; at these sizes hinting gains nothing.
-            if (FT_Load_Glyph(face, index, FT_LOAD.FT_LOAD_NO_HINTING | FT_LOAD.FT_LOAD_NO_BITMAP) != FT_Error.FT_Err_Ok)
+            // FreeType's FT_LOAD constants are a native bitmask, despite the generated enum lacking [Flags].
+            const FT_LOAD load_options = (FT_LOAD)((int)FT_LOAD.FT_LOAD_NO_HINTING | (int)FT_LOAD.FT_LOAD_NO_BITMAP);
+            if (FT_Load_Glyph(face, index, load_options) != FT_Error.FT_Err_Ok)
                 return false;
 
             return FT_Render_Glyph(face->glyph, FT_Render_Mode_.FT_RENDER_MODE_NORMAL) == FT_Error.FT_Err_Ok;

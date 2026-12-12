@@ -52,7 +52,7 @@ namespace osu.Framework.Graphics.Lines
 
             protected new Path Source => (Path)base.Source;
 
-            private PathBufferedDrawNode buffered;
+            private PathBufferedDrawNode? buffered;
 
             private readonly List<Vector2> points = new List<Vector2>();
             private long pointsVersion = -1;
@@ -81,6 +81,7 @@ namespace osu.Framework.Graphics.Lines
             public override void ApplyState()
             {
                 base.ApplyState();
+                ObjectDisposedException.ThrowIf(buffered == null, this);
                 buffered.ApplyState();
 
                 // Resolve the lazy segment cache, which versions changes to the vertices.
@@ -107,7 +108,7 @@ namespace osu.Framework.Graphics.Lines
             {
                 if (!canDrawDirect(renderer, out float depth))
                 {
-                    DrawOther(buffered, renderer);
+                    DrawOther(buffered ?? throw new ObjectDisposedException(nameof(PathDirectDrawNode)), renderer);
                     return;
                 }
 
@@ -383,7 +384,7 @@ namespace osu.Framework.Graphics.Lines
                 base.Dispose(isDisposing);
 
                 buffered?.Dispose();
-                buffered = null!;
+                buffered = null;
 
                 batch?.Dispose();
             }

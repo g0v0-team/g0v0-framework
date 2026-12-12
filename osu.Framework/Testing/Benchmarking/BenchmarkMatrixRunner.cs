@@ -181,8 +181,9 @@ namespace osu.Framework.Testing.Benchmarking
             var timeout = TimeSpan.FromSeconds(120 + Cases.Count * (WarmupFrames + MeasuredFrames) * 0.1);
             string? failure = null;
 
-            using (var process = new Process { StartInfo = info })
+            using (var process = new Process())
             {
+                process.StartInfo = info;
                 process.OutputDataReceived += (_, e) => append(e.Data);
                 process.ErrorDataReceived += (_, e) => append(e.Data);
 
@@ -271,7 +272,7 @@ namespace osu.Framework.Testing.Benchmarking
                 string? captureOf(string configuration)
                 {
                     string? relative = result.Runs.FirstOrDefault(r => r.Configuration == configuration && r.Round == BenchmarkRun.PRIMING_ROUND)?
-                                             .Cases.FirstOrDefault(c => c.Case == benchmarkCase.Name)?.Capture;
+                        .Cases.FirstOrDefault(c => c.Case == benchmarkCase.Name)?.Capture;
 
                     return relative == null ? null : Path.Combine(root, relative);
                 }

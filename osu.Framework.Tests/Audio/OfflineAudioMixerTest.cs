@@ -46,7 +46,7 @@ namespace osu.Framework.Tests.Audio
             }
 
             using var mixer = new OfflineAudioMixer();
-            var factory = Task.Run(() => new SampleBassFactory(wav, "timeline", (BassAudioMixer)mixer.Mixer)).GetAwaiter().GetResult();
+            var factory = runOnWorker((Data: wav, Mixer: (BassAudioMixer)mixer.Mixer), static state => new SampleBassFactory(state.Data, "timeline", state.Mixer));
             var sample = factory.CreateSample();
             var channel = Task.Run(sample.GetChannel).GetAwaiter().GetResult();
 
@@ -58,7 +58,7 @@ namespace osu.Framework.Tests.Audio
                 Assert.That(channel.Seek(3100), Is.False);
                 factory.Update();
 
-                Assert.That(Task.Run(() => channel.Seek(1500)).GetAwaiter().GetResult(), Is.True);
+                Assert.That(runOnWorker(channel, static sampleChannel => sampleChannel.Seek(1500)), Is.True);
                 factory.Update();
                 factory.Update();
                 mixer.Read(output, 800);
@@ -111,21 +111,30 @@ namespace osu.Framework.Tests.Audio
         {
             Assert.That(Bass.GetDeviceInfo(Bass.NoSoundDevice, out var before), Is.True);
 
-            using (var mixer = new OfflineAudioMixer())
+            OfflineAudioMixer? sameThreadMixer = null;
+
+            try
             {
-                AudioTestHelper.RunOnAudioThread(() =>
+                using (var mixer = new OfflineAudioMixer())
                 {
-                    using var second = new OfflineAudioMixer();
-                    second.Read(new float[1600], 800);
-                });
+                    AudioTestHelper.RunOnAudioThread(() =>
+                    {
+                        using var second = new OfflineAudioMixer();
+                        second.Read(new float[1600], 800);
+                    });
 
-                Assert.That(Bass.GetDeviceInfo(Bass.NoSoundDevice, out var during), Is.True);
-                Assert.That(during.IsInitialized, Is.True);
-                mixer.Read(new float[1600], 800);
+                    Assert.That(Bass.GetDeviceInfo(Bass.NoSoundDevice, out var during), Is.True);
+                    Assert.That(during.IsInitialized, Is.True);
+                    mixer.Read(new float[1600], 800);
 
-                using var sameThreadMixer = new OfflineAudioMixer();
-                mixer.Dispose();
+                    sameThreadMixer = new OfflineAudioMixer();
+                }
+
                 sameThreadMixer.Read(new float[1600], 800);
+            }
+            finally
+            {
+                sameThreadMixer?.Dispose();
             }
 
             Assert.That(Bass.GetDeviceInfo(Bass.NoSoundDevice, out var after), Is.True);
@@ -199,7 +208,7 @@ namespace osu.Framework.Tests.Audio
             }
 
             using var mixer = new OfflineAudioMixer();
-            var factory = Task.Run(() => new SampleBassFactory(wav, "timeline", (BassAudioMixer)mixer.Mixer)).GetAwaiter().GetResult();
+            var factory = runOnWorker((Data: wav, Mixer: (BassAudioMixer)mixer.Mixer), static state => new SampleBassFactory(state.Data, "timeline", state.Mixer));
             var sample = factory.CreateSample();
             var channel = Task.Run(sample.GetChannel).GetAwaiter().GetResult();
 
@@ -253,7 +262,7 @@ namespace osu.Framework.Tests.Audio
             }
 
             using var mixer = new OfflineAudioMixer();
-            var factory = Task.Run(() => new SampleBassFactory(wav, "timeline", (BassAudioMixer)mixer.Mixer)).GetAwaiter().GetResult();
+            var factory = runOnWorker((Data: wav, Mixer: (BassAudioMixer)mixer.Mixer), static state => new SampleBassFactory(state.Data, "timeline", state.Mixer));
             var sample = factory.CreateSample();
             var channel = Task.Run(sample.GetChannel).GetAwaiter().GetResult();
 
@@ -540,5 +549,7 @@ namespace osu.Framework.Tests.Audio
                 if (Handle.IsAllocated) Handle.Free();
             }
         }
+
+        private static TResult runOnWorker<TState, TResult>(TState state, Func<TState, TResult> work) => Task.Run(() => work(state)).GetAwaiter().GetResult();
     }
 }

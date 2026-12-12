@@ -27,12 +27,13 @@ namespace osu.Framework.Tests.Audio
             int mixer = 0;
             IntPtr bassLibrary = IntPtr.Zero;
             bool sawBlock = false;
+
             try
             {
                 bassLibrary = NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, "runtimes", "win-x64", "native", "bass.dll"));
                 Assert.That(NativeWasapiCapture.TryCreate(NativeLibrary.GetExport(bassLibrary, "BASS_ChannelGetData"), out nint callback, out nint context), Is.True);
                 Assert.That(BassWasapi.InitEx(-1, 48000, 2, WasapiInitFlags.Exclusive | WasapiInitFlags.EventDriven | WasapiInitFlags.AutoFormat,
-                    0.01f, 0.005f, callback, context), Is.True, $"WASAPI init: {Bass.LastError}");
+                        0.01f, 0.005f, callback, context), Is.True, $"WASAPI init: {Bass.LastError}");
                 Assert.That(BassWasapi.GetInfo(out var info), Is.True);
                 Assert.That((info.InitFlags & WasapiInitFlags.Exclusive) != 0, Is.True);
                 mixer = BassMix.CreateMixerStream(info.Frequency, info.Channels, BassFlags.Decode | BassFlags.Float | BassFlags.MixerNonStop);
@@ -45,6 +46,7 @@ namespace osu.Framework.Tests.Audio
                 var timer = Stopwatch.StartNew();
                 ulong lastPosition = 0;
                 int count = 0;
+
                 while (timer.ElapsedMilliseconds < 1000)
                 {
                     if (NativeWasapiCapture.TryRead(buffer, out var block, out _))
@@ -90,6 +92,7 @@ namespace osu.Framework.Tests.Audio
             MixCallback mixer = mix;
             Assert.That(NativeWasapiCapture.TryCreate(Marshal.GetFunctionPointerForDelegate(mixer), out nint callback, out nint context), Is.True);
             IntPtr pcm = Marshal.AllocHGlobal(32);
+
             try
             {
                 NativeWasapiCapture.Configure(48000, 2);
