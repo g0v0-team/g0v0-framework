@@ -2,6 +2,8 @@
 // See the LICENCE & LICENCE-OSU file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using AVFoundation;
 using Foundation;
@@ -9,6 +11,7 @@ using ManagedBass;
 using ManagedBass.Fx;
 using ManagedBass.Mix;
 using osu.Framework.Extensions.ObjectExtensions;
+using osu.Framework.Logging;
 using SDL;
 using UIKit;
 using static SDL.SDL3;
@@ -24,6 +27,9 @@ namespace osu.Framework.iOS
 
         private static readonly OutputVolumeObserver output_volume_observer = new OutputVolumeObserver();
 
+        // The notification tokens must stay alive for as long as the app is running.
+        private readonly List<NSObject> audioSessionObservers = [];
+
         public IOSGameHost Host { get; private set; } = null!;
 
         public virtual bool FinishedLaunching(UIApplication application, NSDictionary? launchOptions)
@@ -38,12 +44,7 @@ namespace osu.Framework.iOS
             SDL_SetMainReady();
             SDL_SetiOSEventPump(true);
 
-            var audioSession = AVAudioSession.SharedInstance();
-
-            // Set the default audio session to one that obeys the mute switch and does not mix with other audio,
-            // and insert an observer to disregard the mute switch when the user presses volume up/down.
-            audioSession.SetCategory(AVAudioSessionCategory.SoloAmbient);
-            audioSession.AddObserver(output_volume_observer, output_volume, NSKeyValueObservingOptions.New, 0);
+            configureAudioSession();
 
             // This method should never block. Luckily for us, `Host.Run` doesn't block for iOS hosts.
             Host = new IOSGameHost();
@@ -102,6 +103,61 @@ namespace osu.Framework.iOS
                 name == "g0v0.Imaging" ? NativeLibrary.Load("@rpath/g0v0.Imaging.framework/g0v0.Imaging", assembly, path) : IntPtr.Zero);
         }
 
+        private void configureAudioSession()
+        {
+            var audioSession = AVAudioSession.SharedInstance();
+
+            // iPad has no Ring/Silent switch. Starting in SoloAmbient makes the built-in speaker use the
+            // ambient/alert volume bucket and its loudness processing, while Bluetooth/headphone routes are
+            // unaffected. Use Playback on iPad so the built-in speaker shares the media volume with other apps.
+            // On iPhone, keep obeying the mute switch by default and switch to Playback once the user presses a
+            // volume button (see OutputVolumeObserver).
+            bool isPad = UIDevice.CurrentDevice.UserInterfaceIdiom == UIUserInterfaceIdiom.Pad;
+
+            applyCategory(isPad ? AVAudioSessionCategory.Playback : AVAudioSessionCategory.SoloAmbient);
+
+            if (!isPad)
+                audioSession.AddObserver(output_volume_observer, output_volume, NSKeyValueObservingOptions.New, 0);
+
+            audioSessionObservers.Add(AVAudioSession.Notifications.ObserveRouteChange((_, _) => logAudioSessionState("route changed")));
+            audioSessionObservers.Add(AVAudioSession.Notifications.ObserveInterruption(onInterruption));
+
+            logAudioSessionState(isPad ? "initialised with Playback (iPad)" : "initialised with SoloAmbient (iPhone)");
+        }
+
+        private static void applyCategory(AVAudioSessionCategory category)
+        {
+            NSError? error = AVAudioSession.SharedInstance().SetCategory(category);
+
+            if (error != null)
+                Logger.Log($"[iOS audio] Failed to set audio session category to {category}: {error.LocalizedDescription}", level: LogLevel.Important);
+        }
+
+        private static void logAudioSessionState(string reason)
+        {
+            var audioSession = AVAudioSession.SharedInstance();
+            string outputs = string.Join(", ", audioSession.CurrentRoute.Outputs.Select(port => $"{port.PortName} ({port.PortType})"));
+
+            Logger.Log($"[iOS audio] {reason}: category={audioSession.Category}, options={audioSession.CategoryOptions}, "
+                       + $"outputVolume={audioSession.OutputVolume:0.###}, sampleRate={audioSession.SampleRate:0}, "
+                       + $"ioBufferDuration={audioSession.IOBufferDuration:0.####}, outputs=[{outputs}]");
+        }
+
+        private static void onInterruption(object? sender, AVAudioSessionInterruptionEventArgs args)
+        {
+            Logger.Log($"[iOS audio] interruption: type={args.InterruptionType}, reason={args.Reason}");
+
+            // BASS handles activation itself while session management is disabled (see AudioManager.InitBass),
+            // but make sure the session is active again after an interruption ends.
+            if (args.InterruptionType != AVAudioSessionInterruptionType.Ended)
+                return;
+
+            NSError? error = AVAudioSession.SharedInstance().SetActive(true);
+
+            if (error != null)
+                Logger.Log($"[iOS audio] Failed to reactivate audio session after interruption: {error.LocalizedDescription}", level: LogLevel.Important);
+        }
+
         private class OutputVolumeObserver : NSObject
         {
             public override void ObserveValue(NSString keyPath, NSObject ofObject, NSDictionary change, nint context)
@@ -109,7 +165,8 @@ namespace osu.Framework.iOS
                 switch (keyPath)
                 {
                     case output_volume:
-                        AVAudioSession.SharedInstance().SetCategory(AVAudioSessionCategory.Playback);
+                        applyCategory(AVAudioSessionCategory.Playback);
+                        logAudioSessionState("volume button pressed (iPhone)");
                         break;
                 }
             }
