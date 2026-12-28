@@ -71,7 +71,15 @@ namespace osu.Framework.Graphics.OpenGL
         /// for another program (see <see cref="GLShader"/>), so they are not reused.
         /// </summary>
         internal string? GetProgramBinaryKey(string vertexText, string fragmentText)
-            => SupportsProgramBinaries ? $"{vertexText.ComputeMD5Hash()}#{fragmentText.ComputeMD5Hash()}#{programBinaryDriver}#glprogram#2" : null;
+        {
+            if (!SupportsProgramBinaries)
+                return null;
+
+            // Keep the filename short: encrypted home directories (e.g. eCryptfs) limit filenames to 143 bytes,
+            // and the temporary file written during atomic saves is longer than the final name.
+            string keyHash = $"{vertexText.ComputeMD5Hash()}#{fragmentText.ComputeMD5Hash()}#{programBinaryDriver}".ComputeMD5Hash();
+            return $"{keyHash}#glprogram#3";
+        }
 
         /// <summary>
         /// Whether <see cref="TryGenerateMipmaps"/> may be used.
