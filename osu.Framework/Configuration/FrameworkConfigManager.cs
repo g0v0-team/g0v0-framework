@@ -11,6 +11,7 @@ using osu.Framework.Development;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics.Video;
 using osu.Framework.Input;
+using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osuTK;
 
@@ -25,6 +26,7 @@ namespace osu.Framework.Configuration
         protected override void InitialiseDefaults()
         {
             SetDefault(FrameworkSetting.ShowLogOverlay, false);
+            SetDefault(FrameworkSetting.LogLevel, DebugUtils.IsDebugBuild ? LogLevel.Debug : LogLevel.Verbose);
 
             SetDefault(FrameworkSetting.WindowedSize, new Size(1366, 768), new Size(640, 480), new Size(65536, 65536));
             SetDefault(FrameworkSetting.ConfineMouseMode, ConfineMouseMode.Fullscreen);
@@ -129,6 +131,12 @@ namespace osu.Framework.Configuration
     public enum FrameworkSetting
     {
         ShowLogOverlay,
+
+        /// <summary>
+        /// The minimum level a logged message needs to have to be written.
+        /// Defaults to <see cref="osu.Framework.Logging.LogLevel.Debug"/> in debug builds and <see cref="osu.Framework.Logging.LogLevel.Verbose"/> otherwise.
+        /// </summary>
+        LogLevel,
 
         AudioDevice,
         AudioUseWasapi,

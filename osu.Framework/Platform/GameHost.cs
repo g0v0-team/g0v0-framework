@@ -1359,6 +1359,8 @@ namespace osu.Framework.Platform
 
         private Bindable<string> threadLocale;
 
+        private Bindable<LogLevel> logLevel;
+
         protected virtual void SetupConfig(IDictionary<FrameworkSetting, object> defaultOverrides)
         {
             if (!defaultOverrides.ContainsKey(FrameworkSetting.WindowMode))
@@ -1367,6 +1369,9 @@ namespace osu.Framework.Platform
             Dependencies.Cache(DebugConfig = new FrameworkDebugConfigManager());
             Dependencies.Cache(Config = new FrameworkConfigManager(Storage, defaultOverrides));
             FrameworkFeatureFlags.Apply(Config);
+
+            logLevel = Config.GetBindable<LogLevel>(FrameworkSetting.LogLevel);
+            logLevel.BindValueChanged(level => Logger.Level = level.NewValue, true);
 
             windowMode = Config.GetBindable<WindowMode>(FrameworkSetting.WindowMode);
             windowMode.BindValueChanged(mode =>
