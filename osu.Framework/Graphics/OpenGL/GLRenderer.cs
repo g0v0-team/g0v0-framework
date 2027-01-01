@@ -77,7 +77,7 @@ namespace osu.Framework.Graphics.OpenGL
 
             // Keep the filename short: encrypted home directories (e.g. eCryptfs) limit filenames to 143 bytes,
             // and the temporary file written during atomic saves is longer than the final name.
-            string keyHash = $"{vertexText.ComputeMD5Hash()}#{fragmentText.ComputeMD5Hash()}#{programBinaryDriver}".ComputeMD5Hash();
+            string keyHash = $"{vertexText}#{fragmentText}#{programBinaryDriver}".ComputeMD5Hash();
             return $"{keyHash}#glprogram#3";
         }
 
